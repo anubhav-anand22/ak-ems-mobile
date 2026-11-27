@@ -18,6 +18,8 @@ import { sendDirectSMS } from "@/lib/sendDirectSMS";
 import {
   buildSplitSmsMessage,
   getMeParticipantMoney,
+  hasMeParticipant,
+  recalculateSplitParticipantsForMode,
   SplitDistributionMode,
   SPLITS_PAGE_SIZE,
 } from "@/lib/splitUtils";
@@ -138,6 +140,30 @@ export default function MoneySplitScreen() {
   };
 
   const openAddParticipantModal = (isMe: boolean) => {
+    if (isMe && draftDistributionMode === "equal") {
+      if (draftTotalAmount <= 0 || hasMeParticipant(draftParticipants)) {
+        return;
+      }
+      const nextList = recalculateSplitParticipantsForMode(
+        draftTotalAmount,
+        [
+          ...draftParticipants,
+          {
+            id: `p_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            name: "me",
+            phoneNumber: null,
+            splitType: "part",
+            splitValue: 1,
+            isMe: true,
+          },
+        ],
+        "equal",
+      );
+      setDraftParticipants(nextList);
+      setSplitSubmitError(null);
+      return;
+    }
+
     setEditingParticipant(null);
     setParticipantIsMe(isMe);
     setParticipantModalVisible(true);
