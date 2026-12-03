@@ -185,7 +185,14 @@ export async function adjustWalletBalance(params: {
         amount: [{ amount, title: itemTitle }],
         toFrom: wallet.name,
         note: trimmedNote || null,
-        walletAllocations: [{ walletId: wallet.id, amount }],
+        walletAllocations: [
+          {
+            walletId: wallet.id,
+            amount,
+            previousBalance: currentBalance,
+            nextBalance,
+          },
+        ],
         createdAt: now,
         updatedAt: now,
       })
