@@ -111,16 +111,30 @@ export const bigBasketParser: BrandInvoiceParser = {
           for (const row of table.rows) {
             const rawName = row[descIdx] || "";
             const rawQty = qtyIdx !== -1 ? row[qtyIdx] : "1";
-            const rawVal = row[totalIdx] || "";
+            const rawVal = (row[totalIdx] || "").trim();
+
+            // Skip header continuation rows or tax percentage cells mistaken for total amounts
+            if (
+              rawVal.endsWith("%") ||
+              /\b(?:Price\*|Value\*|Margin\*|Charges\*|Rate\s*\(%\)|Taxable\s*Value|Item\s*Description|HSN\s*Code)\b/i.test(
+                rawName,
+              )
+            ) {
+              continue;
+            }
 
             const itemName = cleanItemName(rawName);
-            const value = parseCurrencyValue(rawVal);
+            const numTokens = rawVal.match(/[\d,.]+/g);
+            const value = numTokens
+              ? parseCurrencyValue(numTokens[numTokens.length - 1])
+              : 0;
             const qtyMatch = (rawQty || "").match(/\d+/);
             const Quantity = qtyMatch ? qtyMatch[0] : "1";
 
             if (
               itemName &&
               value > 0 &&
+              !/^[\d\s.%*()-]+$/.test(itemName) &&
               !itemName.toLowerCase().includes("handling charge") &&
               !itemName.toLowerCase().includes("sub total") &&
               !itemName.toLowerCase().includes("total value")
@@ -136,8 +150,16 @@ export const bigBasketParser: BrandInvoiceParser = {
       }
     }
 
+    const tableItemsSum =
+      Math.round(items.reduce((sum, it) => sum + it.value, 0) * 100) / 100;
+
     // Attempt 2: Advanced text line scanner specifically tailored for BigBasket / bbnow invoice text stream
-    if (items.length === 0) {
+    // Also runs if structured table extraction yielded partial/incomplete items compared to Sub Total
+    if (
+      items.length === 0 ||
+      (totalAmount > 0 && Math.abs(tableItemsSum - totalAmount) > 1)
+    ) {
+      const textItems: PDFParsedItem[] = [];
       const lines = fullText
         .split("\n")
         .map((l) => l.trim())
@@ -175,7 +197,7 @@ export const bigBasketParser: BrandInvoiceParser = {
             }
           }
 
-          // Find prefix from preceding 1-4 lines (ignoring tax percentage lines or return tags)
+          // Find prefix from preceding 1-4 lines (ignoring tax percentage lines, return tags, and header lines)
           let itemPrefix = "";
           for (let prevIdx = i - 1; prevIdx >= Math.max(0, i - 4); prevIdx--) {
             const prevLine = lines[prevIdx];
@@ -189,9 +211,11 @@ export const bigBasketParser: BrandInvoiceParser = {
               continue;
             }
             if (
-              /^(?:SI|HSN|Unit|Gross|Discount|Charges|Taxable|UTGST|CESS|TOTAL)/i.test(
+              /^(?:SI|HSN|Unit|Gross|Discount|Charges|Taxable|UTGST|CGST|SGST|CESS|TOTAL|Item\s*Description|No\.|Price\*|Value\*|Margin\*)/i.test(
                 prevLine,
-              )
+              ) ||
+              /\b(?:Price\*|Value\*|Margin\*|Charges\*\*\*)\b/i.test(prevLine) ||
+              /^\d+\s+.*\d{6,8}\s+\d+/.test(prevLine)
             ) {
               break;
             }
@@ -211,13 +235,18 @@ export const bigBasketParser: BrandInvoiceParser = {
           const cleanedName = cleanItemName(fullName);
 
           if (cleanedName && value > 0) {
-            items.push({
+            textItems.push({
               itemName: cleanedName,
               Quantity: quantity,
               value,
             });
           }
         }
+      }
+
+      if (textItems.length > 0) {
+        items.length = 0;
+        items.push(...textItems);
       }
     }
 
