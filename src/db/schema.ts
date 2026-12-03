@@ -10,6 +10,8 @@ import { sql } from "drizzle-orm";
 export type WalletAllocation = {
   walletId: number;
   amount: number;
+  previousBalance?: number;
+  nextBalance?: number;
 };
 
 export const dbWallet = sqliteTable("wallets", {
