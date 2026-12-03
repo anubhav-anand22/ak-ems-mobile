@@ -44,7 +44,32 @@ export const OffscreenPdfParser = forwardRef<
 >(function OffscreenPdfParser({ onReady, onError }, ref) {
   const webViewRef = useRef<WebView | null>(null);
   const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
+  const queuedPayloadsRef = useRef<string[]>([]);
   const pendingRequestsRef = useRef<Map<string, PendingRequest>>(new Map());
+
+  const flushQueuedPayloads = useCallback(() => {
+    if (!readyRef.current || !webViewRef.current) return;
+    while (queuedPayloadsRef.current.length > 0) {
+      const nextPayload = queuedPayloadsRef.current.shift();
+      if (nextPayload) {
+        try {
+          webViewRef.current.postMessage(nextPayload);
+        } catch (err) {
+          log.error("Failed to flush queued WebView payload:", err);
+        }
+      }
+    }
+  }, []);
+
+  const markReady = useCallback(() => {
+    if (!readyRef.current) {
+      readyRef.current = true;
+      setReady(true);
+      onReady?.();
+    }
+    flushQueuedPayloads();
+  }, [flushQueuedPayloads, onReady]);
 
   const handleMessage = useCallback(
     (event: WebViewMessageEvent) => {
@@ -55,8 +80,7 @@ export const OffscreenPdfParser = forwardRef<
         const data = JSON.parse(raw);
 
         if (data.type === "READY") {
-          setReady(true);
-          onReady?.();
+          markReady();
           return;
         }
 
@@ -125,12 +149,11 @@ export const OffscreenPdfParser = forwardRef<
         });
 
         try {
-          if (webViewRef.current) {
+          if (webViewRef.current && readyRef.current) {
             webViewRef.current.postMessage(payload);
           } else {
-            clearTimeout(timeoutId);
-            pendingRequestsRef.current.delete(requestId);
-            resolve({});
+            // Queue until the WebView finishes loading and registers its message listener
+            queuedPayloadsRef.current.push(payload);
           }
         } catch (postError) {
           log.error("Failed to postMessage to WebView:", postError);
@@ -165,7 +188,9 @@ export const OffscreenPdfParser = forwardRef<
         mixedContentMode="always"
         onMessage={handleMessage}
         onLoadEnd={() => {
-          setReady(true);
+          setTimeout(() => {
+            markReady();
+          }, 150);
         }}
         onError={(syntheticEvent) => {
           const { nativeEvent } = syntheticEvent;
