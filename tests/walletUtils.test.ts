@@ -223,14 +223,25 @@ test("walletUtils - linked wallet labels and effective default wallet", async (t
     assert.deepStrictEqual(
       getTransactionLinkedWallets(
         [
-          { walletId: 1, amount: 300 },
+          {
+            walletId: 1,
+            amount: 300,
+            previousBalance: 1000,
+            nextBalance: 700,
+          },
           { walletId: 99, amount: 100 },
           { walletId: 2, amount: 200 },
         ],
         nameMap,
       ),
       [
-        { walletId: 1, amount: 300, name: "Cash" },
+        {
+          walletId: 1,
+          amount: 300,
+          name: "Cash",
+          previousBalance: 1000,
+          nextBalance: 700,
+        },
         { walletId: 2, amount: 200, name: "HDFC" },
       ],
     );
