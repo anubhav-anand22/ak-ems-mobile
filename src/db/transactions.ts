@@ -277,8 +277,12 @@ async function applyWalletDeltas(
   db: any,
   deltaMap: Map<number, number>,
   now: Date,
-): Promise<void> {
-  if (deltaMap.size === 0) return;
+): Promise<Map<number, { previousBalance: number; nextBalance: number }>> {
+  const balanceChanges = new Map<
+    number,
+    { previousBalance: number; nextBalance: number }
+  >();
+  if (deltaMap.size === 0) return balanceChanges;
 
   const walletIds = Array.from(deltaMap.keys());
   const rows: WalletType[] = await db
@@ -289,10 +293,12 @@ async function applyWalletDeltas(
 
   const nextBalances: { id: number; nextBalance: number }[] = [];
   for (const [walletId, delta] of deltaMap.entries()) {
-    if (delta === 0) continue;
     const wallet = walletMap.get(walletId);
     if (!wallet) {
-      throw new Error(`Wallet #${walletId} not found.`);
+      if (delta !== 0) {
+        throw new Error(`Wallet #${walletId} not found.`);
+      }
+      continue;
     }
     const current = roundWalletMoney(wallet.currentBalance);
     const nextBalance = roundWalletMoney(current + delta);
@@ -301,10 +307,17 @@ async function applyWalletDeltas(
         `Insufficient balance in ${wallet.name} (Available: ₹${current}).`,
       );
     }
-    nextBalances.push({
-      id: walletId,
-      nextBalance: nextBalance < 0 ? 0 : nextBalance,
+    const clampedNext = nextBalance < 0 ? 0 : nextBalance;
+    balanceChanges.set(walletId, {
+      previousBalance: current,
+      nextBalance: clampedNext,
     });
+    if (delta !== 0) {
+      nextBalances.push({
+        id: walletId,
+        nextBalance: clampedNext,
+      });
+    }
   }
 
   for (const item of nextBalances) {
@@ -313,6 +326,31 @@ async function applyWalletDeltas(
       .set({ currentBalance: item.nextBalance, updatedAt: now })
       .where(eq(dbWallet.id, item.id));
   }
+
+  return balanceChanges;
+}
+
+function attachWalletBalanceSnapshots(
+  allocations: WalletAllocation[] | null | undefined,
+  balanceChanges: Map<number, { previousBalance: number; nextBalance: number }>,
+  subExpenseType: SubExpenseType,
+): WalletAllocation[] | null {
+  if (!Array.isArray(allocations) || allocations.length === 0) return null;
+  const sign = getWalletDeltaSign(subExpenseType);
+  return allocations.map((alloc) => {
+    const snapshot = balanceChanges.get(alloc.walletId);
+    if (!snapshot) return alloc;
+    const nextBalance = snapshot.nextBalance;
+    const previousBalance = roundWalletMoney(
+      nextBalance - sign * roundWalletMoney(alloc.amount),
+    );
+    return {
+      walletId: alloc.walletId,
+      amount: roundWalletMoney(alloc.amount),
+      previousBalance,
+      nextBalance,
+    };
+  });
 }
 
 export async function createTransaction(
@@ -347,13 +385,18 @@ export async function createTransactionWithWallets(
   return await runInDbTransaction(async (db) => {
     const deltaMap = new Map<number, number>();
     accumulateWalletDeltas(deltaMap, normalizedAllocs, data.subExpenseType, 1);
-    await applyWalletDeltas(db, deltaMap, now);
+    const balanceChanges = await applyWalletDeltas(db, deltaMap, now);
+    const allocationsWithSnapshots = attachWalletBalanceSnapshots(
+      normalizedAllocs,
+      balanceChanges,
+      data.subExpenseType,
+    );
 
     const [inserted] = await db
       .insert(dbTransaction)
       .values({
         ...data,
-        walletAllocations: normalizedAllocs,
+        walletAllocations: allocationsWithSnapshots,
         createdAt: data.createdAt ?? now,
         updatedAt: data.updatedAt ?? now,
       })
@@ -444,14 +487,26 @@ export async function updateTransactionWithWallets(
 
       // Apply new wallet allocations
       accumulateWalletDeltas(deltaMap, nextAllocations, nextSubExpenseType, 1);
+      if (nextAllocations) {
+        for (const alloc of nextAllocations) {
+          if (!deltaMap.has(alloc.walletId)) {
+            deltaMap.set(alloc.walletId, 0);
+          }
+        }
+      }
 
-      await applyWalletDeltas(db, deltaMap, now);
+      const balanceChanges = await applyWalletDeltas(db, deltaMap, now);
+      const allocationsWithSnapshots = attachWalletBalanceSnapshots(
+        nextAllocations,
+        balanceChanges,
+        nextSubExpenseType,
+      );
 
       const [updated] = await db
         .update(dbTransaction)
         .set({
           ...updates,
-          walletAllocations: nextAllocations ?? null,
+          walletAllocations: allocationsWithSnapshots,
           updatedAt: now,
         })
         .where(eq(dbTransaction.id, id))
