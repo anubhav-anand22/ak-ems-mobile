@@ -460,10 +460,12 @@ export type LinkedWalletDisplayItem = {
   walletId: number;
   amount: number;
   name: string;
+  previousBalance?: number;
+  nextBalance?: number;
 };
 
 /**
- * Resolves wallet names for a transaction's wallet allocations.
+ * Resolves wallet names and balance snapshots for a transaction's wallet allocations.
  */
 export const getTransactionLinkedWallets = (
   walletAllocations: WalletAllocation[] | null | undefined,
@@ -476,10 +478,21 @@ export const getTransactionLinkedWallets = (
     .map((alloc) => {
       const name = walletNameMap.get(alloc.walletId);
       if (!name) return null;
+      const hasSnapshot =
+        typeof alloc.previousBalance === "number" &&
+        Number.isFinite(alloc.previousBalance) &&
+        typeof alloc.nextBalance === "number" &&
+        Number.isFinite(alloc.nextBalance);
       return {
         walletId: alloc.walletId,
         amount: roundWalletMoney(alloc.amount),
         name,
+        ...(hasSnapshot
+          ? {
+              previousBalance: roundWalletMoney(alloc.previousBalance!),
+              nextBalance: roundWalletMoney(alloc.nextBalance!),
+            }
+          : {}),
       };
     })
     .filter((item): item is LinkedWalletDisplayItem => item !== null);
