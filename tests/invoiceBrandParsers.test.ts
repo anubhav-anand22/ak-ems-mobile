@@ -309,6 +309,77 @@ Rs.8.00`;
     assert.equal(parsed.items[4].Quantity, "1");
     assert.equal(parsed.items[4].value, 37.85);
   });
+
+  await t.test("falls back to text scanner when table contains wrapped header/tax rows (IBNUP26IDDA43843)", () => {
+    const rawText = `Original Tax Invoice
+Invoice Number IBNUP26IDDA43843
+Invoice Date 2026-12-02
+Payable Amount Rs. 458.82
+Source bbnow
+No. of Items 5
+SI No. Item Description HSN Code Quantity Unit Price* Unit Taxable Value Gross Value* Discount/ Margin* Other Charges*** Taxable Value CGST SGST/UTGST CESS Amount TOTAL Value
+Price* Value Value* 2.50%
+bb Royal Rice Flour 1 kg Pouch 2.50% 2.50%
+1 11029022 1 90.00 79.98 91.46 7.48 1.46 79.98 0.00 83.98
+7 Days Return 2.00 2.00
+bb Royal Mini Soya Chunks 200 g 2.50% 2.50%
+2 21061000 2 55.00 31.02 111.14 46.00 1.14 62.04 0.00 65.14
+7 Days Return 1.55 1.55
+Maggi 2-Minute Instant Masala Noodles 420 g 2.50% 2.50%
+3 19024090 1 90.00 73.28 91.34 14.40 1.34 73.28 0.00 76.94
+7 Days Return 1.83 1.83
+Park Avenue Lather Shaving Cream - Classic 1 pc (Get 40% Free) 2.50% 2.50%
+4 33071010 1 75.00 69.05 76.26 3.75 1.26 69.05 0.00 72.51
+7 Days Return 1.73 1.73
+Closeup Everfresh+ Toothpaste 150 g (Pack of 2) 2.50% 2.50%
+5 33061020 1 235.00 152.60 237.79 77.55 2.79 152.60 0.00 160.24
+7 Days Return 3.82 3.82
+Sub Total Rs.458.81
+Final Total Rs.458.81`;
+
+    const rawResult: ParsedPdfResult = {
+      metadata: { numPages: 1 },
+      pages: [
+        {
+          pageNumber: 1,
+          tables: [
+            {
+              headers: ["SI No.", "Item Description", "TOTAL Value"],
+              rows: [["", "Price* Value Value*", "2.50%"]],
+              data: [],
+              rowCount: 1,
+              colCount: 3,
+            },
+          ],
+          textBlocks: [],
+          text: rawText,
+        },
+      ],
+      tables: [
+        {
+          headers: ["SI No.", "Item Description", "TOTAL Value"],
+          rows: [["", "Price* Value Value*", "2.50%"]],
+          data: [],
+          rowCount: 1,
+          colCount: 3,
+        },
+      ],
+      text: rawText,
+    };
+
+    const parsed = parseInvoiceData(rawResult);
+    assert.equal(parsed.invoiceFrom, "BigBasket");
+    assert.equal(parsed.invoiceNumber, "IBNUP26IDDA43843");
+    assert.equal(parsed.totalAmount, 458.81);
+    assert.equal(parsed.finalTotalAmount, 458.82);
+    assert.equal(parsed.items.length, 5);
+    assert.equal(parsed.items[0].itemName, "bb Royal Rice Flour 1 kg Pouch");
+    assert.equal(parsed.items[0].value, 83.98);
+    assert.equal(parsed.items[1].value, 65.14);
+    assert.equal(parsed.items[2].value, 76.94);
+    assert.equal(parsed.items[3].value, 72.51);
+    assert.equal(parsed.items[4].value, 160.24);
+  });
 });
 
 test("Blinkit Invoice Parser", async (t) => {
@@ -1053,4 +1124,139 @@ TOTAL: ₹37.38 ₹245.00`;
     );
     assert.equal(parsed.items[3].value, 245);
   });
+});
+
+test("Zepto multi-line wrapped items and multi-page headers when table extraction merges columns", () => {
+    const zeptoText = `Seller Name: Commodum Groceries Private Limited
+TAX INVOICE/BILL OF SUPPLY
+Invoice No.: 26109C0000410083 Place Of Supply : UTTAR PRADESH (9)
+Order No.: TTGLRNOAF82119A Date : 02-10-2026
+S/UT
+SR Item & Unit Product Taxable S/UT CGST Cess Total
+HSN Qty Disc. CGST GST Cess
+No Description MRP/RSP Rate Amt. GST Amt. Amt. Amt.
+Amt.
+TMI
+COLMAN
+Black Salt 0.00%
+1 20.00 25010090 1 20.00 20.00% 16.00 0.00% 0.00% 0.00 0.00 0.00 16.00
+Powder 1 + 0.00
+pack (200
+g)
+Bingo!
+Tedhe
+Medhe | 0.00%
+2 20.00 21069099 1 19.05 25.00% 14.29 2.50% 2.50% 0.36 0.36 0.00 15.00
+Masala + 0.00
+Tadka 1 pc
+(70 g)
+
+S/UT
+SR Item & Unit Product Taxable S/UT CGST Cess Total
+HSN Qty Disc. CGST GST Cess
+No Description MRP/RSP Rate Amt. GST Amt. Amt. Amt.
+Amt.
+Orika
+Seedless
+Tamarind | 0.00%
+3 90.00 08134010 1 90.00 23.33% 69.00 0.00% 0.00% 0.00 0.00 0.00 69.00
+Seedless + 0.00
+Imli 1 pack
+(200 g)
+99.29 0.36 0.36 0.00 100.01
+Item Total 100.01
+Invoice Value 100.01
+E-commerce Platform (FBO) Information - ZEPTO MARKETPLACE PRIVATE LIMITED
+support@zeptonow.com`;
+
+    const rawResult: ParsedPdfResult = {
+      metadata: { numPages: 2 },
+      pages: [{ pageNumber: 1, tables: [], textBlocks: [], text: zeptoText }],
+      tables: [
+        {
+          headers: ["SR", "Item &", "Unit", "Product", "Taxable", "S/UT CGST", "Cess Total"],
+          rows: [["", "9", "90.00 08134010 1", "90.00 23.33%", "69.00", "0.00", "0.00 69.00"]],
+          data: [],
+          rowCount: 1,
+          colCount: 7,
+        },
+      ],
+      text: zeptoText,
+    };
+
+    const parsed = parseInvoiceData(rawResult);
+    assert.equal(parsed.invoiceFrom, "Zepto");
+    assert.equal(parsed.items.length, 3);
+    assert.equal(parsed.items[0].itemName, "TMI COLMAN Black Salt Powder 1 pack (200 g)");
+    assert.equal(parsed.items[0].value, 16);
+    assert.equal(parsed.items[1].itemName, "Bingo! Tedhe Medhe | Masala Tadka 1 pc (70 g)");
+    assert.equal(parsed.items[1].value, 15);
+    assert.equal(parsed.items[2].itemName, "Orika Seedless Tamarind | Seedless Imli 1 pack (200 g)");
+    assert.equal(parsed.items[2].value, 69);
+});
+
+test("Blinkit PYD/PJTJ multi-seller wrapped descriptions even when table rows are partial", () => {
+  const page1Text = `TAX INVOICE
+Invoice To: Anubhav Anand Seller Name: PYD Retail Pvt Ltd - Alpha 1
+Order ID: 245384602154627
+Invoice No: 260811IMAP100097
+Date of Invoice: 11-08-2026
+HSN Discount Net Total
+Sr Description of Taxable Additional
+Quantity UQC /SAC (Excluding Taxable CGST% CGST SGST% SGST Cess% Cess Amount
+No Goods Value Cess
+Code Taxes) Value (Rs.)
+Nescafe Classic
+1. 1 NOS 21011120 137.14 0 137.14 2.5 3.43 2.5 3.43 0 0 0 144
+Instant Coffee
+Invoice Value 144
+Handling Fee (Inclusive of GST) 9.88
+153.88
+ANNEXURE
+Seller Name: PYD Retail Pvt Ltd - Alpha 1`;
+
+    const page2Text = `TAX INVOICE
+Invoice To: Anubhav Anand Seller Name: PJTJ TECHNOLOGIES PVT LTD
+Order ID: 245384602154627
+Invoice No: 260811IMPJQ05160
+Date of Invoice: 11-08-2026
+HSN Discount Net Total
+Sr Taxable Additional
+Description of Goods Quantity UQC /SAC (Excluding Taxable CGST% CGST SGST% SGST Cess% Cess Amount
+No Value Cess
+Code Taxes) Value (Rs.)
+Mother Dairy
+1. Pasteurised 1 NOS 04011000 31 0 31 0 0 0 0 0 0 0 31
+Homogenised Cow Milk
+Invoice Value 31
+Handling Fee (Inclusive of GST) 2.13
+33.13`;
+
+    const rawResult: ParsedPdfResult = {
+      metadata: { numPages: 2 },
+      pages: [
+        { pageNumber: 1, tables: [], textBlocks: [], text: page1Text },
+        { pageNumber: 2, tables: [], textBlocks: [], text: page2Text },
+      ],
+      tables: [
+        {
+          headers: ["Sr No", "Description of Goods", "Quantity", "Total Amount (Rs.)"],
+          rows: [["1.", "Pasteurised", "1", "31"]],
+          data: [],
+          rowCount: 1,
+          colCount: 4,
+        },
+      ],
+      text: `${page1Text}\n\n${page2Text}`,
+    };
+
+    const parsed = parseInvoiceData(rawResult);
+    assert.equal(parsed.invoiceFrom, "Blinkit");
+    assert.equal(parsed.totalAmount, 175);
+    assert.equal(parsed.finalTotalAmount, 187.01);
+    assert.equal(parsed.items.length, 2);
+    assert.equal(parsed.items[0].itemName, "Nescafe Classic Instant Coffee");
+    assert.equal(parsed.items[0].value, 144);
+    assert.equal(parsed.items[1].itemName, "Mother Dairy Pasteurised Homogenised Cow Milk");
+    assert.equal(parsed.items[1].value, 31);
 });
