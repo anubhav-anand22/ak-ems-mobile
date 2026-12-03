@@ -112,6 +112,7 @@ export default function AddExpense() {
     mode?: "edit";
     isFromWidget?: string;
     invoicePDFPath?: string;
+    shareNonce?: string;
     from?: string;
     shopingListData: string;
     sourcePackage?: string;
@@ -971,7 +972,7 @@ export default function AddExpense() {
       const targetRoute = previousRoute?.name
         ? `/${previousRoute.name}`
         : "/(tabs)";
-      router.replace({
+      router.dismissTo({
         pathname: targetRoute as any,
         params: {
           newExpenseItemIds: JSON.stringify(ids),
@@ -1168,10 +1169,15 @@ export default function AddExpense() {
     loadEditData();
   }, [editRouteData.id, editRouteData.mode]);
 
+  const handledShareKeyRef = useRef<string | null>(null);
+
   useEffect(() => {
-    if (editRouteData.invoicePDFPath)
-      parseInvoideHandler(editRouteData.invoicePDFPath);
-  }, [editRouteData.invoicePDFPath]);
+    if (!editRouteData.invoicePDFPath) return;
+    const shareKey = `${editRouteData.invoicePDFPath}|${editRouteData.shareNonce ?? ""}`;
+    if (handledShareKeyRef.current === shareKey) return;
+    handledShareKeyRef.current = shareKey;
+    parseInvoideHandler(editRouteData.invoicePDFPath);
+  }, [editRouteData.invoicePDFPath, editRouteData.shareNonce]);
 
   const parseInvoideHandler = async (invoicePDFPath?: string) => {
     try {
