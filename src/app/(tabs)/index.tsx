@@ -28,7 +28,12 @@ import ReactiveKVStore from "@/lib/reactiveKV";
 import { sendSMSMsg } from "@/lib/sendSMSMsg";
 import updateWidget from "@/widget/updateWidget";
 import { FlashList, FlashListRef } from "@shopify/flash-list";
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import {
+  useFocusEffect,
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+} from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BackHandler,
@@ -55,6 +60,7 @@ import {
   IconButton,
   Menu,
   SegmentedButtons,
+  Surface,
   Text,
   useTheme,
 } from "react-native-paper";
@@ -257,12 +263,13 @@ export default function HomeScreen() {
     [transactions, selected],
   );
 
+  const navigation = useNavigation();
+
   useFocusEffect(
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
         "hardwareBackPress",
         () => {
-          let returnVal = false;
           if (isSelectionMenuVisible) {
             setIsSelectionMenuVisible(false);
             return true;
@@ -275,29 +282,56 @@ export default function HomeScreen() {
             setIsExportModalVisible(false);
             return true;
           }
+          if (isAdvanceSearchVisible) {
+            setIsAdvanceSearchVisible(false);
+            return true;
+          }
           if (selected.size > 0) {
             setSelected(new Set());
-            returnVal = true;
+            return true;
           }
           if (isSearchInpShow) {
             setIsSearchInpShow(false);
             setSearchQuery("");
             loadTransactions({ isLoadMore: false, overrideSearch: "" });
-            returnVal = true;
+            return true;
           }
-          return returnVal;
+          BackHandler.exitApp();
+          return true;
         },
       );
 
-      return () => subscription.remove();
+      const parentNav = navigation.getParent();
+      const unsubscribeBeforeRemove = parentNav?.addListener(
+        "beforeRemove" as any,
+        (e: any) => {
+          if (
+            !isSelectionMenuVisible &&
+            !isSummaryModalVisible &&
+            !isExportModalVisible &&
+            !isAdvanceSearchVisible &&
+            selected.size === 0 &&
+            !isSearchInpShow
+          ) {
+            e.preventDefault();
+            BackHandler.exitApp();
+          }
+        },
+      );
+
+      return () => {
+        subscription.remove();
+        unsubscribeBeforeRemove?.();
+      };
     }, [
+      navigation,
       isSelectionMenuVisible,
       isSummaryModalVisible,
       isExportModalVisible,
+      isAdvanceSearchVisible,
       selected,
       isSearchInpShow,
       loadTransactions,
-      isAdvanceSearchVisible,
     ]),
   );
 
@@ -1324,19 +1358,55 @@ const ExpenseItem = ({
                       flexWrap: "wrap",
                     }}
                   >
-                    {linkedWallets.map((w) => (
-                      <Chip
-                        key={`wallet-${w.walletId}`}
-                        testID={`expense-item-wallet-chip-${w.walletId}`}
-                        compact
-                        mode="outlined"
-                        icon="wallet-outline"
-                      >
-                        {linkedWallets.length > 1
-                          ? `${w.name} (₹${indianNumberFormatter.format(w.amount)})`
-                          : w.name}
-                      </Chip>
-                    ))}
+                    {linkedWallets.map((w) => {
+                      const hasSnapshot =
+                        w.previousBalance !== undefined &&
+                        w.nextBalance !== undefined;
+                      return (
+                        <Surface
+                          key={`wallet-${w.walletId}`}
+                          testID={`expense-item-wallet-chip-${w.walletId}`}
+                          elevation={0}
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                            gap: 6,
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: theme.colors.outlineVariant,
+                            backgroundColor: theme.colors.surfaceVariant,
+                            maxWidth: "100%",
+                          }}
+                        >
+                          <Icon
+                            source="wallet-outline"
+                            size={15}
+                            color={theme.colors.primary}
+                          />
+                          <Text
+                            variant="labelMedium"
+                            style={{ fontWeight: "700" }}
+                          >
+                            {linkedWallets.length > 1
+                              ? `${w.name} (₹${indianNumberFormatter.format(w.amount)})`
+                              : w.name}
+                          </Text>
+                          {hasSnapshot ? (
+                            <Text
+                              testID={`expense-item-wallet-balance-${w.walletId}`}
+                              variant="labelSmall"
+                              style={{ color: theme.colors.onSurfaceVariant }}
+                            >
+                              ₹{indianNumberFormatter.format(w.previousBalance!)}{" "}
+                              → ₹{indianNumberFormatter.format(w.nextBalance!)}
+                            </Text>
+                          ) : null}
+                        </Surface>
+                      );
+                    })}
                   </View>
                 ) : null}
                 <View style={{ marginBottom: 10 }}>
