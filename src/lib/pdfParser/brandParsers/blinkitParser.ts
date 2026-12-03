@@ -206,8 +206,15 @@ export const blinkitParser: BrandInvoiceParser = {
       }
     }
 
-    // Attempt 2: Full-text line parser (handles Blink Commerce UPC format & wrapped OCR descriptions)
-    if (items.length === 0) {
+    const itemsSumFromTable =
+      Math.round(items.reduce((sum, it) => sum + it.value, 0) * 100) / 100;
+
+    // Attempt 2: Full-text line parser (handles Blink Commerce UPC format & wrapped PYD/PJTJ descriptions)
+    if (
+      items.length === 0 ||
+      (totalAmount > 0 && Math.abs(itemsSumFromTable - totalAmount) > 1)
+    ) {
+      const textItems: PDFParsedItem[] = [];
       const pagesText =
         rawResult.pages && rawResult.pages.length > 0
           ? rawResult.pages.map((p) => stripAnnexure(p.text)).filter(Boolean)
@@ -235,7 +242,7 @@ export const blinkitParser: BrandInvoiceParser = {
             .trim();
           const itemName = cleanItemName(joined);
           if (itemName && currentUpcItem.value > 0) {
-            items.push({
+            textItems.push({
               itemName,
               Quantity: currentUpcItem.quantity,
               value: currentUpcItem.value,
@@ -294,28 +301,23 @@ export const blinkitParser: BrandInvoiceParser = {
         flushUpcItem();
       }
 
-      // Fallback regex for older PYD/PJTJ text-only layout
-      if (items.length === 0) {
-        const itemRegex =
-          /^\s*(\d+)[.)\s]+([A-Za-z][^\n]+?)\s+(\d+)\s+NOS\s+\d{6,8}\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+([\d.]+)/gm;
-        let match: RegExpExecArray | null;
+      // Fallback parser for PYD/PJTJ multi-seller layout (handles wrapped descriptions)
+      if (textItems.length === 0) {
+        textItems.push(...extractBlinkitPydItemsFromText(bodyText));
+      }
 
-        while ((match = itemRegex.exec(bodyText)) !== null) {
-          const rawName = match[2];
-          const qty = match[3];
-          const val = match[4];
-
-          const itemName = cleanItemName(rawName);
-          const value = parseCurrencyValue(val);
-
-          if (itemName && value > 0) {
-            items.push({
-              itemName,
-              Quantity: qty,
-              value,
-            });
-          }
-        }
+      const textSum =
+        Math.round(textItems.reduce((sum, it) => sum + it.value, 0) * 100) /
+        100;
+      if (
+        textItems.length > 0 &&
+        (items.length === 0 ||
+          (totalAmount > 0 &&
+            Math.abs(textSum - totalAmount) <
+              Math.abs(itemsSumFromTable - totalAmount)))
+      ) {
+        items.length = 0;
+        items.push(...textItems);
       }
     }
 
@@ -339,3 +341,125 @@ export const blinkitParser: BrandInvoiceParser = {
     };
   },
 };
+
+const BLINKIT_PYD_ROW_RE =
+  /^\s*(\d+)[.)\s]+(?:([A-Za-z][^\n]*?)\s+)?(\d+(?:\.\d+)?)\s+(?:NOS|PCS|KG|G|GM|ML|L|LTR|PACK|PKT|UNIT|UNITS|BOX|BTL|SET)\s+\d{6,8}\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+[\d,.]+\s+([\d,.]+)\s*$/i;
+
+function extractBlinkitPydItemsFromText(bodyText: string): PDFParsedItem[] {
+  const lines = bodyText.split(/\r?\n/);
+
+  interface PydRowMatch {
+    lineIdx: number;
+    inlineName: string;
+    qty: string;
+    value: number;
+  }
+
+  // Split into table sections bounded by header ("Code Taxes) Value (Rs.)" or "Description of Goods") and "Invoice Value"
+  const sections: { startIdx: number; endIdx: number; rows: PydRowMatch[] }[] =
+    [];
+  let curStart = 0;
+  let curRows: PydRowMatch[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (
+      /Code\s+Taxes\)\s+Value/i.test(trimmed) ||
+      /Description\s+of\s+Goods.*Quantity/i.test(trimmed)
+    ) {
+      curStart = i + 1;
+      continue;
+    }
+
+    const m = trimmed.match(BLINKIT_PYD_ROW_RE);
+    if (m) {
+      curRows.push({
+        lineIdx: i,
+        inlineName: (m[2] || "").trim(),
+        qty: m[3],
+        value: parseCurrencyValue(m[4]),
+      });
+      continue;
+    }
+
+    if (
+      curRows.length > 0 &&
+      (/^Invoice\s+Value\b/i.test(trimmed) || /^TAX\s+INVOICE\b/i.test(trimmed))
+    ) {
+      sections.push({ startIdx: curStart, endIdx: i, rows: curRows });
+      curRows = [];
+      curStart = i + 1;
+    }
+  }
+
+  if (curRows.length > 0) {
+    sections.push({ startIdx: curStart, endIdx: lines.length, rows: curRows });
+  }
+
+  const items: PDFParsedItem[] = [];
+
+  for (const sec of sections) {
+    const { rows, startIdx, endIdx } = sec;
+    const beforeLines: string[][] = rows.map(() => []);
+    const afterLines: string[][] = rows.map(() => []);
+
+    for (let l = startIdx; l < rows[0].lineIdx; l++) {
+      const t = lines[l].trim();
+      if (t) beforeLines[0].push(t);
+    }
+
+    for (let idx = 0; idx < rows.length - 1; idx++) {
+      const gapLines: string[] = [];
+      for (let l = rows[idx].lineIdx + 1; l < rows[idx + 1].lineIdx; l++) {
+        const t = lines[l].trim();
+        if (t) gapLines.push(t);
+      }
+
+      if (gapLines.length === 0) continue;
+
+      const curWrapped =
+        beforeLines[idx].length > 0 || rows[idx].inlineName === "";
+
+      if (gapLines.length === 1) {
+        if (rows[idx + 1].inlineName === "") {
+          beforeLines[idx + 1].push(gapLines[0]);
+        } else if (curWrapped) {
+          afterLines[idx].push(gapLines[0]);
+        } else {
+          beforeLines[idx + 1].push(gapLines[0]);
+        }
+      } else {
+        if (curWrapped) {
+          afterLines[idx].push(gapLines[0]);
+          beforeLines[idx + 1].push(...gapLines.slice(1));
+        } else {
+          beforeLines[idx + 1].push(...gapLines);
+        }
+      }
+    }
+
+    const lastIdx = rows.length - 1;
+    for (let l = rows[lastIdx].lineIdx + 1; l < endIdx; l++) {
+      const t = lines[l].trim();
+      if (t) afterLines[lastIdx].push(t);
+    }
+
+    for (let idx = 0; idx < rows.length; idx++) {
+      const parts = [
+        ...beforeLines[idx],
+        rows[idx].inlineName,
+        ...afterLines[idx],
+      ].filter(Boolean);
+      const itemName = cleanItemName(parts.join(" "));
+      if (itemName && rows[idx].value > 0) {
+        items.push({
+          itemName,
+          Quantity: rows[idx].qty || "1",
+          value: rows[idx].value,
+        });
+      }
+    }
+  }
+
+  return items;
+}
