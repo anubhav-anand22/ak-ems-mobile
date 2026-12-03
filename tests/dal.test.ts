@@ -387,7 +387,7 @@ test("Data Access Layer (DAL) - Wallets & Atomic Transaction Allocations", async
     assert.strictEqual(addRes.wallet.currentBalance, 500);
     assert.strictEqual(addRes.transaction.subExpenseType, "Receive");
     assert.deepStrictEqual(addRes.transaction.walletAllocations, [
-      { walletId: w1.id, amount: 200 },
+      { walletId: w1.id, amount: 200, previousBalance: 300, nextBalance: 500 },
     ]);
 
     // Manual subtract creates Send transaction
@@ -428,6 +428,10 @@ test("Data Access Layer (DAL) - Wallets & Atomic Transaction Allocations", async
     });
     assert.strictEqual((await getWalletById(walletA.id))?.currentBalance, 0);
     assert.strictEqual((await getWalletById(walletB.id))?.currentBalance, 100);
+    assert.deepStrictEqual(sendTx.walletAllocations, [
+      { walletId: walletA.id, amount: 500, previousBalance: 500, nextBalance: 0 },
+      { walletId: walletB.id, amount: 200, previousBalance: 300, nextBalance: 100 },
+    ]);
 
     // Multi-wallet Lend fails atomically if Wallet B lacks funds; Wallet A stays untouched
     await assert.rejects(
