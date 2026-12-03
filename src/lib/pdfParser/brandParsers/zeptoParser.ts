@@ -95,6 +95,7 @@ export const zeptoParser: BrandInvoiceParser = {
             const lowerName = itemName.toLowerCase();
             if (
               itemName &&
+              /[a-z]/i.test(itemName) &&
               value > 0 &&
               !lowerName.includes("item total") &&
               !lowerName.includes("invoice value") &&
@@ -112,28 +113,27 @@ export const zeptoParser: BrandInvoiceParser = {
       }
     }
 
-    // Text parsing fallback if needed
-    if (items.length === 0) {
-      // Line: "1 Daily Good Chana Brown 1 pack (1 kg) 175.00 07132010 1 ... 105.00"
-      const itemRegex =
-        /^\s*(\d+)\s+([A-Za-z][^\n]+?)\s+[\d.]+\s+\d{6,8}\s+(\d+)\s+[\d.]+\s+[\d.%+]+\s+[\d.]+\s+[\d.%+]+\s+[\d.%+]+\s+[\d.]+\s+[\d.]+\s+[\d.%+]+\s+[\d.]+\s+([\d.]+)/gm;
-      let match: RegExpExecArray | null;
+    const itemsSumFromTable =
+      Math.round(items.reduce((sum, it) => sum + it.value, 0) * 100) / 100;
 
-      while ((match = itemRegex.exec(fullText)) !== null) {
-        const rawName = match[2];
-        const qty = match[3];
-        const val = match[4];
-
-        const itemName = cleanItemName(rawName);
-        const value = parseCurrencyValue(val);
-
-        if (itemName && value > 0) {
-          items.push({
-            itemName,
-            Quantity: qty,
-            value,
-          });
-        }
+    // Text parsing fallback when table parsing found nothing or missed items
+    if (
+      items.length === 0 ||
+      (totalAmount > 0 && Math.abs(itemsSumFromTable - totalAmount) > 1)
+    ) {
+      const textItems = extractZeptoItemsFromText(fullText);
+      const textSum =
+        Math.round(textItems.reduce((sum, it) => sum + it.value, 0) * 100) /
+        100;
+      if (
+        textItems.length > 0 &&
+        (items.length === 0 ||
+          (totalAmount > 0 &&
+            Math.abs(textSum - totalAmount) <
+              Math.abs(itemsSumFromTable - totalAmount)))
+      ) {
+        items.length = 0;
+        items.push(...textItems);
       }
     }
 
@@ -156,3 +156,166 @@ export const zeptoParser: BrandInvoiceParser = {
     };
   },
 };
+
+const ZEPTO_ROW_RE =
+  /^\s*(\d{1,3})\s+(?:([A-Za-z][^\n]*?)\s+)?([\d,]+\.\d{2})\s+(\d{6,8})\s+(\d+(?:\.\d+)?)\s+[\d,]+\.\d{2}\s+[\d.]+%\s+[\d,]+\.\d{2}\s+[\d.]+%\s+[\d.]+%\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+([\d,]+\.\d{2})\s*$/;
+
+const ZEPTO_HEADER_LINE_RE =
+  /^(?:S\/UT|SR\s+Item\s*&.*|HSN\s+Qty\s+Disc\..*|No\s+Description\s+MRP\/RSP.*|Amt\.)$/i;
+
+const ZEPTO_SUMMARY_LINE_RE =
+  /^(?:Item\s+Total|Invoice\s+Value|Whether\s+GST|[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2}\s+[\d,]+\.\d{2})/i;
+
+function isZeptoContinuationLine(line: string, prevAfterLine?: string): boolean {
+  if (/^(?:pack\b|pcs?\b|g\b|kg\b|ml\b|l\b|\(|-|&|\d+\s*(?:g|kg|ml|l|pack|pcs?)\b)/i.test(line)) {
+    return true;
+  }
+  if (/^[a-z]/.test(line)) {
+    return true;
+  }
+  if (/\b\d+\s*(?:pc|pcs|pack|g|kg|ml|l)\s*$/i.test(line)) {
+    return true;
+  }
+  if (prevAfterLine && /\([^)]*$/.test(prevAfterLine)) {
+    return true;
+  }
+  return false;
+}
+
+function cleanZeptoDescFragment(line: string): string {
+  return line
+    .replace(/\s*\+\s*\d+\.\d{2}\s*$/, "")
+    .replace(/\s*\d+\.\d{2}%\s*$/, "")
+    .trim();
+}
+
+function extractZeptoItemsFromText(fullText: string): PDFParsedItem[] {
+  const lines = fullText.split(/\r?\n/);
+
+  interface ZeptoRowMatch {
+    lineIdx: number;
+    inlineName: string;
+    qty: string;
+    value: number;
+  }
+
+  const rowMatches: ZeptoRowMatch[] = [];
+  let startIdx = 0;
+  let endIdx = lines.length;
+
+  for (let i = 0; i < lines.length; i++) {
+    const trimmed = lines[i].trim();
+    if (
+      startIdx === 0 &&
+      (/No\s+Description\s+MRP\/RSP/i.test(trimmed) ||
+        /Item\s*&\s*Description/i.test(trimmed))
+    ) {
+      startIdx = i + 1;
+      // Skip optional trailing "Amt." header line
+      if (i + 1 < lines.length && /^Amt\.$/i.test(lines[i + 1].trim())) {
+        startIdx = i + 2;
+      }
+      continue;
+    }
+
+    const m = trimmed.match(ZEPTO_ROW_RE);
+    if (m) {
+      rowMatches.push({
+        lineIdx: i,
+        inlineName: (m[2] || "").trim(),
+        qty: m[5],
+        value: parseCurrencyValue(m[6]),
+      });
+    } else if (rowMatches.length > 0 && ZEPTO_SUMMARY_LINE_RE.test(trimmed)) {
+      endIdx = i;
+      break;
+    }
+  }
+
+  if (rowMatches.length === 0) return [];
+
+  const beforeLines: string[][] = rowMatches.map(() => []);
+  const afterLines: string[][] = rowMatches.map(() => []);
+
+  // Lines before first item
+  for (let l = startIdx; l < rowMatches[0].lineIdx; l++) {
+    const t = lines[l].trim();
+    if (!t || ZEPTO_HEADER_LINE_RE.test(t) || /^\d+\.\d{2}%$/.test(t)) continue;
+    const cleaned = cleanZeptoDescFragment(t);
+    if (cleaned) beforeLines[0].push(cleaned);
+  }
+
+  // Lines between consecutive items
+  for (let idx = 0; idx < rowMatches.length - 1; idx++) {
+    const from = rowMatches[idx].lineIdx + 1;
+    const to = rowMatches[idx + 1].lineIdx;
+    let seenPlusCess = false;
+    let switchedToNext = false;
+
+    for (let l = from; l < to; l++) {
+      const t = lines[l].trim();
+      if (!t || ZEPTO_HEADER_LINE_RE.test(t)) {
+        if (ZEPTO_HEADER_LINE_RE.test(t)) switchedToNext = true;
+        continue;
+      }
+
+      if (!seenPlusCess && /\+\s*\d+\.\d{2}\s*$/.test(t)) {
+        seenPlusCess = true;
+        const cleaned = cleanZeptoDescFragment(t);
+        if (cleaned) afterLines[idx].push(cleaned);
+        continue;
+      }
+
+      if (/\d+\.\d{2}%\s*$/.test(t)) {
+        switchedToNext = true;
+        const cleaned = cleanZeptoDescFragment(t);
+        if (cleaned) beforeLines[idx + 1].push(cleaned);
+        continue;
+      }
+
+      const cleaned = cleanZeptoDescFragment(t);
+      if (!cleaned) continue;
+
+      if (!switchedToNext) {
+        const prevAfter = afterLines[idx][afterLines[idx].length - 1];
+        if (!seenPlusCess || isZeptoContinuationLine(cleaned, prevAfter)) {
+          afterLines[idx].push(cleaned);
+          continue;
+        }
+        switchedToNext = true;
+      }
+
+      beforeLines[idx + 1].push(cleaned);
+    }
+  }
+
+  // Lines after last item
+  const lastIdx = rowMatches.length - 1;
+  for (let l = rowMatches[lastIdx].lineIdx + 1; l < endIdx; l++) {
+    const t = lines[l].trim();
+    if (!t || ZEPTO_HEADER_LINE_RE.test(t) || /^\+\s*\d+\.\d{2}$/.test(t)) {
+      continue;
+    }
+    const cleaned = cleanZeptoDescFragment(t);
+    if (cleaned) afterLines[lastIdx].push(cleaned);
+  }
+
+  const items: PDFParsedItem[] = [];
+  for (let idx = 0; idx < rowMatches.length; idx++) {
+    const parts = [
+      ...beforeLines[idx],
+      rowMatches[idx].inlineName,
+      ...afterLines[idx],
+    ].filter(Boolean);
+    const itemName = cleanItemName(parts.join(" "));
+    if (itemName && rowMatches[idx].value > 0) {
+      items.push({
+        itemName,
+        Quantity: rowMatches[idx].qty || "1",
+        value: rowMatches[idx].value,
+      });
+    }
+  }
+
+  return items;
+}
