@@ -8,6 +8,7 @@ import {
 } from "./OffscreenPdfParser";
 import { ParsedPdfResult, PDFParsedData } from "./types";
 import { parseInvoiceData } from "./brandParsers";
+import { normalizePdfFileUri } from "./shareIntentUtils";
 import { log } from "@/lib/log";
 
 export interface PickAndParsePdfResult {
@@ -25,19 +26,22 @@ export function usePdfParser() {
   const [progressText, setProgressText] = useState("");
 
   const readFileAsBase64 = useCallback(async (uri: string): Promise<string> => {
+    const normalizedUri = normalizePdfFileUri(uri);
+    if (!normalizedUri) return "";
+
     try {
-      const base64 = await FileSystem.readAsStringAsync(uri, {
+      const base64 = await FileSystem.readAsStringAsync(normalizedUri, {
         encoding: FileSystem.EncodingType.Base64,
       });
       if (base64) return base64;
     } catch (e1) {
       try {
-        const cleanPath = uri.startsWith("file://")
-          ? uri.replace("file://", "")
-          : uri;
+        const cleanPath = normalizedUri.startsWith("file://")
+          ? decodeURIComponent(normalizedUri.replace("file://", ""))
+          : normalizedUri;
         return await RNFS.readFile(cleanPath, "base64");
       } catch (e2) {
-        log.error("Failed to read file as base64:", e1, e2);
+        log.error("Failed to read file as base64:", uri, e1, e2);
         throw e2;
       }
     }
