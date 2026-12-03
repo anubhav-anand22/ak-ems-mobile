@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { reconstructStructure } from "../src/lib/pdfParser/reconstructStructure";
+import {
+  extractSharedPdfPath,
+  normalizePdfFileUri,
+} from "../src/lib/pdfParser/shareIntentUtils";
 import { RawPdfPage, RawPdfTextItem } from "../src/lib/pdfParser/types";
 
 test("PDF Structure Reconstruction - Fallback & Corrupted Inputs", async (t) => {
@@ -224,5 +228,52 @@ test("PDF Structure Reconstruction - Multi-Page Processing", async (t) => {
     assert.equal(result.tables?.length, 2);
     assert.ok(result.text?.includes("Page 1 Header"));
     assert.ok(result.text?.includes("Page 2 Header"));
+  });
+});
+
+test("PDF Share Intent Utils", async (t) => {
+  await t.test("extracts PDF paths across explicit MIME types and .pdf fallback filenames", () => {
+    assert.strictEqual(
+      extractSharedPdfPath({
+        files: [{ path: "/data/cache/bill.pdf", mimeType: "application/pdf" }],
+      }),
+      "/data/cache/bill.pdf",
+    );
+
+    assert.strictEqual(
+      extractSharedPdfPath({
+        files: [
+          { path: "file:///tmp/photo.jpg", mimeType: "image/jpeg" },
+          {
+            path: "content://media/external/file/42",
+            mimeType: "application/octet-stream",
+            fileName: "Blinkit_Invoice.PDF",
+          },
+        ],
+      }),
+      "content://media/external/file/42",
+    );
+
+    assert.strictEqual(
+      extractSharedPdfPath({
+        files: [{ path: "/tmp/image.png", mimeType: "image/png" }],
+      }),
+      null,
+    );
+  });
+
+  await t.test("normalizes raw filesystem paths to file:// URIs while preserving content://", () => {
+    assert.strictEqual(
+      normalizePdfFileUri("/data/user/0/app/cache/invoice.pdf"),
+      "file:///data/user/0/app/cache/invoice.pdf",
+    );
+    assert.strictEqual(
+      normalizePdfFileUri("content://com.android.providers/doc/12"),
+      "content://com.android.providers/doc/12",
+    );
+    assert.strictEqual(
+      normalizePdfFileUri("file:///storage/emulated/0/Download/bill.pdf"),
+      "file:///storage/emulated/0/Download/bill.pdf",
+    );
   });
 });
