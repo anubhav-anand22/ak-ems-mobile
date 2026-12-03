@@ -3,6 +3,7 @@ import {
   DefaultTheme,
   Stack,
   ThemeProvider,
+  useRootNavigationState,
   useRouter,
 } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
@@ -22,6 +23,7 @@ import "react-native-reanimated";
 import "react-native-gesture-handler";
 import { useShareIntent } from "expo-share-intent";
 import { log } from "@/lib/log";
+import { extractSharedPdfPath } from "@/lib/pdfParser/shareIntentUtils";
 import QrModal from "@/components/ui/QrModal";
 import { setupGeofenceListeners } from "@/lib/setupGeofenceListeners";
 import { syncActiveGeofences } from "@/lib/syncGeofences";
@@ -34,6 +36,8 @@ SplashScreen.preventAutoHideAsync().catch((e) => {
 export default function TabLayout() {
   const colorScheme = useColorScheme();
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
+  const isNavigationReady = Boolean(rootNavigationState?.key);
   // const title = useGlobalState((s) => s.title);
   const { success, error } = useDatabaseMigrations();
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
@@ -58,28 +62,29 @@ export default function TabLayout() {
   }, [success, error]);
 
   useEffect(() => {
-    if (!success || !hasShareIntent) return;
+    if (!success || !isNavigationReady || !hasShareIntent) return;
 
     log.info(shareIntent);
 
-    const file = shareIntent.files?.[0];
-    if (!file || file.mimeType !== "application/pdf") return;
+    const pdfPath = extractSharedPdfPath(shareIntent);
+    if (!pdfPath) return;
 
-    // Navigate to your import screen
+    // Navigate to Add Expense screen with unique shareNonce so repeated shares always trigger
     router.push({
       pathname: "/add-expense",
       params: {
-        invoicePDFPath: file.path,
+        invoicePDFPath: pdfPath,
+        shareNonce: String(Date.now()),
       },
     });
 
     resetShareIntent();
-  }, [success, hasShareIntent]);
+  }, [success, isNavigationReady, hasShareIntent, shareIntent, router, resetShareIntent]);
 
   const handledInitialTriggerRef = useRef(false);
 
   useEffect(() => {
-    if (!success || handledInitialTriggerRef.current) return;
+    if (!success || !isNavigationReady || handledInitialTriggerRef.current) return;
     handledInitialTriggerRef.current = true;
 
     // Initial intent check on startup after root Stack is ready
@@ -93,7 +98,7 @@ export default function TabLayout() {
         },
       });
     }
-  }, [success]);
+  }, [success, isNavigationReady, router]);
 
   useEffect(() => {
     // Dynamic event listener when app is brought to foreground
@@ -146,7 +151,7 @@ export default function TabLayout() {
           <Confirm />
           <QrModal />
           <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="(tabs)" options={{ gestureEnabled: false }} />
             <Stack.Screen name="add-expense" />
             <Stack.Screen name="wallet" />
             <Stack.Screen name="split" />
