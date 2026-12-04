@@ -18,7 +18,9 @@ type WalletCardProps = {
   isMutating?: boolean;
   showDefaultOption?: boolean;
   isDefault?: boolean;
+  isHiddenFromHome?: boolean;
   onToggleDefault?: (wallet: WalletType) => void;
+  onToggleHideFromHome?: (wallet: WalletType) => void;
   onEdit: (wallet: WalletType) => void;
   onDelete: (wallet: WalletType) => void;
   onAdjustBalance: (
@@ -32,7 +34,9 @@ export function WalletCard({
   isMutating = false,
   showDefaultOption = false,
   isDefault = false,
+  isHiddenFromHome = false,
   onToggleDefault,
+  onToggleHideFromHome,
   onEdit,
   onDelete,
   onAdjustBalance,
@@ -114,6 +118,25 @@ export function WalletCard({
               onPress={() => onToggleDefault(wallet)}
             />
           ) : null}
+          {onToggleHideFromHome ? (
+            <IconButton
+              testID={`wallet-card-hide-home-btn-${wallet.id}`}
+              icon={isHiddenFromHome ? "eye-off-outline" : "eye-outline"}
+              size={20}
+              iconColor={
+                isHiddenFromHome
+                  ? theme.colors.tertiary
+                  : theme.colors.onSurfaceVariant
+              }
+              disabled={isMutating}
+              accessibilityLabel={
+                isHiddenFromHome
+                  ? `Show ${wallet.name} in Home total`
+                  : `Hide ${wallet.name} from Home total`
+              }
+              onPress={() => onToggleHideFromHome(wallet)}
+            />
+          ) : null}
           <IconButton
             testID={`wallet-card-edit-btn-${wallet.id}`}
             icon="pencil-outline"
@@ -160,7 +183,7 @@ export function WalletCard({
           </Text>
         </View>
 
-        {(isDefault || hasMin || hasMax) && (
+        {(isDefault || isHiddenFromHome || hasMin || hasMax) && (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {isDefault ? (
               <Chip
@@ -170,6 +193,16 @@ export function WalletCard({
                 icon="star"
               >
                 Default
+              </Chip>
+            ) : null}
+            {isHiddenFromHome ? (
+              <Chip
+                testID={`wallet-card-hidden-home-badge-${wallet.id}`}
+                compact
+                mode="outlined"
+                icon="eye-off-outline"
+              >
+                Hidden from Home
               </Chip>
             ) : null}
             {hasMin ? (
