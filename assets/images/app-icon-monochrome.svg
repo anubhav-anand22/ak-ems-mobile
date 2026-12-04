@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <g transform="translate(512 512) scale(0.84) translate(-512 -512)">
+    <!-- Back card outline -->
+    <path
+      d="M320 318L298 272C292 248 308 224 334 220L652 186C678 184 700 202 704 228L716 318"
+      stroke="#FFFFFF"
+      stroke-width="32"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <!-- Wallet outer body -->
+    <rect
+      x="224"
+      y="328"
+      width="560"
+      height="444"
+      rx="72"
+      stroke="#FFFFFF"
+      stroke-width="36"
+    />
+    <!-- Clasp cutout -->
+    <rect
+      x="618"
+      y="474"
+      width="192"
+      height="152"
+      rx="44"
+      fill="#000000"
+      stroke="#FFFFFF"
+      stroke-width="32"
+    />
+    <circle cx="690" cy="550" r="24" fill="#FFFFFF" />
+    <!-- Rupee mark -->
+    <g stroke="#FFFFFF" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M324 466H492" />
+      <path d="M324 534H492" />
+      <path d="M396 466C442 466 472 494 472 534C472 574 440 604 388 604H336L468 708" />
+    </g>
+  </g>
+</svg>

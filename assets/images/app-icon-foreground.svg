@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" fill="none">
+  <defs>
+    <linearGradient id="walletBodyGrad" x1="256" y1="280" x2="768" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#352F52" />
+      <stop offset="100%" stop-color="#242038" />
+    </linearGradient>
+    <linearGradient id="cardBackGrad" x1="280" y1="220" x2="700" y2="460" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA" />
+      <stop offset="100%" stop-color="#7C5CFA" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="620" y1="450" x2="810" y2="590" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3B345C" />
+      <stop offset="100%" stop-color="#2A2544" />
+    </linearGradient>
+  </defs>
+
+  <!-- Centered within Android adaptive icon 66% safe zone -->
+  <g transform="translate(512 512) scale(0.84) translate(-512 -512)">
+    <rect
+      x="292"
+      y="236"
+      width="408"
+      height="220"
+      rx="44"
+      transform="rotate(-6 292 236)"
+      fill="url(#cardBackGrad)"
+    />
+    <rect
+      x="336"
+      y="286"
+      width="132"
+      height="20"
+      rx="10"
+      transform="rotate(-6 336 286)"
+      fill="#6EE7B7"
+      fill-opacity="0.92"
+    />
+    <rect
+      x="224"
+      y="328"
+      width="560"
+      height="444"
+      rx="72"
+      fill="url(#walletBodyGrad)"
+      stroke="#CBB8FF"
+      stroke-opacity="0.22"
+      stroke-width="4"
+    />
+    <rect
+      x="618"
+      y="474"
+      width="192"
+      height="152"
+      rx="44"
+      fill="url(#accentGrad)"
+      stroke="#CBB8FF"
+      stroke-opacity="0.32"
+      stroke-width="4"
+    />
+    <circle cx="690" cy="550" r="24" fill="#6EE7B7" />
+    <g stroke="#F4F0FF" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M324 466H492" />
+      <path d="M324 534H492" />
+      <path d="M396 466C442 466 472 494 472 534C472 574 440 604 388 604H336L468 708" />
+    </g>
+  </g>
+</svg>
