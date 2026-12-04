@@ -19,7 +19,9 @@ import { log } from "@/lib/log";
 import { indianNumberFormatter } from "@/lib/numFormator";
 import {
   getDefaultWalletId,
+  getHiddenHomeWalletIds,
   setDefaultWalletId,
+  setHiddenHomeWalletIds,
 } from "@/lib/walletStorage";
 import {
   NormalizedWalletValues,
@@ -59,6 +61,9 @@ export default function WalletScreen() {
   const [defaultWalletId, setDefaultWalletState] = useState<number | null>(
     null,
   );
+  const [hiddenHomeWalletIds, setHiddenHomeWalletIdsState] = useState<
+    number[]
+  >([]);
   const [isLoading, setIsLoading] = useState(true);
   const [mutatingWalletIds, setMutatingWalletIds] = useState<Set<number>>(
     new Set(),
@@ -87,11 +92,21 @@ export default function WalletScreen() {
   const loadWallets = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [rows, storedDefaultId] = await Promise.all([
+      const [rows, storedDefaultId, storedHiddenIds] = await Promise.all([
         getWallets(),
         getDefaultWalletId(),
+        getHiddenHomeWalletIds(),
       ]);
       setWallets(rows);
+      const validIds = new Set(rows.map((w) => w.id));
+      const filteredHiddenIds = storedHiddenIds.filter((id) =>
+        validIds.has(id),
+      );
+      setHiddenHomeWalletIdsState(filteredHiddenIds);
+      if (filteredHiddenIds.length !== storedHiddenIds.length) {
+        await setHiddenHomeWalletIds(filteredHiddenIds);
+      }
+
       const effectiveDefault = resolveEffectiveDefaultWalletId(
         rows,
         storedDefaultId,
@@ -111,6 +126,29 @@ export default function WalletScreen() {
       setIsLoading(false);
     }
   }, [setSnackbar]);
+
+  const handleToggleHideFromHome = async (wallet: WalletType) => {
+    try {
+      const isCurrentlyHidden = hiddenHomeWalletIds.includes(wallet.id);
+      const nextHiddenIds = isCurrentlyHidden
+        ? hiddenHomeWalletIds.filter((id) => id !== wallet.id)
+        : [...hiddenHomeWalletIds, wallet.id];
+      await setHiddenHomeWalletIds(nextHiddenIds);
+      setHiddenHomeWalletIdsState(nextHiddenIds);
+      setSnackbar({
+        message: isCurrentlyHidden
+          ? `${wallet.name} will be included in Home total`
+          : `${wallet.name} hidden from Home total`,
+        type: "info",
+      });
+    } catch (err) {
+      log.error("Failed to update Home wallet visibility:", err);
+      setSnackbar({
+        message: "Failed to update Home visibility",
+        type: "error",
+      });
+    }
+  };
 
   const handleSelectDefaultWallet = async (walletId: number | null) => {
     try {
@@ -527,7 +565,9 @@ export default function WalletScreen() {
             isMutating={mutatingWalletIds.has(item.id)}
             showDefaultOption={wallets.length > 1}
             isDefault={wallets.length > 1 && defaultWalletId === item.id}
+            isHiddenFromHome={hiddenHomeWalletIds.includes(item.id)}
             onToggleDefault={(w) => handleSelectDefaultWallet(w.id)}
+            onToggleHideFromHome={handleToggleHideFromHome}
             onEdit={openEditModal}
             onDelete={(w) => {
               setDeleteError(null);
