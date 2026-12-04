@@ -1,474 +1,844 @@
-import { Expense, SubExpenseType } from "@/constants/expense";
+import { SubExpenseType } from "@/constants/expense";
 import { CustomPaperTheme } from "@/constants/paperTheme";
-import {
-  getTransactionSummaryStats,
-  getUserTransactionStats,
-} from "@/db";
-import { generateColorShades } from "@/lib/generateColorShades";
+import { getTransactions } from "@/db";
+import { log } from "@/lib/log";
 import { indianNumberFormatter } from "@/lib/numFormator";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Dimensions, ScrollView, View } from "react-native";
-import { BubbleChart, PieChart, pieDataItem } from "react-native-gifted-charts";
-import { Appbar, Card, Text, useTheme } from "react-native-paper";
-import { Dropdown, DropdownRef } from "react-native-paper-dropdown";
-import Skeleton from "react-native-reanimated-skeleton";
+import {
+  computePeriodStats,
+  getPeriodStartDate,
+  PeriodStats,
+  STATS_TIME_PERIODS,
+  StatsTimePeriod,
+} from "@/lib/statsUtils";
+import { useFocusEffect } from "expo-router";
+import { useCallback, useMemo, useState } from "react";
+import {
+  RefreshControl,
+  ScrollView,
+  useWindowDimensions,
+  View,
+} from "react-native";
+import {
+  BarChart,
+  barDataItem,
+  PieChart,
+  pieDataItem,
+} from "react-native-gifted-charts";
+import {
+  Appbar,
+  Chip,
+  Divider,
+  Icon,
+  SegmentedButtons,
+  Surface,
+  Text,
+  useTheme,
+} from "react-native-paper";
 
-const StatsTimePeriods = [
-  "Today",
-  "This Week",
-  "This Month",
-  "This Year",
-  "All Time",
-] as const;
-
-type StatsTimePeriod = (typeof StatsTimePeriods)[number];
+type BreakdownMode = "amount" | "count";
+type PartyMode = "outflow" | "inflow";
 
 export default function StatsScreen() {
-  const timePeriodDropdownRef = useRef<DropdownRef>(null);
-  const dim = Dimensions.get("window");
   const theme = useTheme<CustomPaperTheme>();
+  const { width } = useWindowDimensions();
 
+  const [timePeriod, setTimePeriod] = useState<StatsTimePeriod>("This Month");
+  const [breakdownMode, setBreakdownMode] = useState<BreakdownMode>("amount");
+  const [partyMode, setPartyMode] = useState<PartyMode>("outflow");
   const [isLoading, setIsLoading] = useState(false);
-  const [pieSubExpenseTxCount, setPieSubExpenseTxCount] = useState<
-    pieDataItem[]
-  >([]);
-  const [pieSubExpenseAmount, setPieSubExpenseAmount] = useState<pieDataItem[]>(
-    [],
+  const [stats, setStats] = useState<PeriodStats>(() =>
+    computePeriodStats([], "This Month"),
   );
-  const [receiveToFromStateData, setReceiveToFromStateData] = useState<
-    bubbleDataItem[]
-  >([]);
-  const [sendToFromStateData, setSendToFromStateData] = useState<
-    bubbleDataItem[]
-  >([]);
-  const [timePeriod, setTimePeriod] = useState<StatsTimePeriod>(
-    StatsTimePeriods[0],
-  );
-
-  const getTopToFromStats = async (
-    transactionType: Exclude<Exclude<SubExpenseType, "Lend">, "Borrow">,
-    timePeriod: StatsTimePeriod,
-    limitCount: number = 5,
-  ) => {
-    // 1. Calculate the start date based on the time period
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-
-    let startDate: Date | undefined;
-
-    switch (timePeriod) {
-      case "Today":
-        startDate = now;
-        break;
-      case "This Week":
-        const day = now.getDay();
-        const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-        startDate = new Date(now.setDate(diff));
-        break;
-      case "This Month":
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-        break;
-      case "This Year":
-        startDate = new Date(now.getFullYear(), 0, 1);
-        break;
-      case "All Time":
-        startDate = undefined;
-        break;
-    }
-
-    return await getUserTransactionStats({
-      transactionType,
-      startDate,
-      limit: limitCount,
-    });
-  };
-
-  const getStatsForSubtype = async (
-    targetSubtype: SubExpenseType,
-    timePeriod: StatsTimePeriod,
-  ) => {
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-
-    let startDate: Date | undefined;
-
-    switch (timePeriod) {
-      case "Today":
-        startDate = now;
-        break;
-      case "This Week":
-        const day = now.getDay();
-        const diff = now.getDate() - day + (day === 0 ? -6 : 1);
-        startDate = new Date(now.setDate(diff));
-        break;
-      case "This Month":
-        startDate = new Date(now.getFullYear(), now.getMonth(), 1);
-        break;
-      case "This Year":
-        startDate = new Date(now.getFullYear(), 0, 1);
-        break;
-      case "All Time":
-        startDate = undefined;
-        break;
-    }
-    return await getTransactionSummaryStats({
-      targetSubtype,
-      startDate,
-    });
-  };
 
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const results = (
-        await Promise.allSettled(
-          Expense.SubExpenseArr.map(async (e) => ({
-            ...(await getStatsForSubtype(e, timePeriod)),
-            subExpenseType: e,
-          })),
-        )
-      )
-        .filter((e) => e.status === "fulfilled")
-        .map((e) => e.value);
-      const subExpenseDataShades = generateColorShades(
-        theme.colors.primaryContainer,
-        results.length + 1,
-      );
-      subExpenseDataShades.shift();
-      const labelPositions = ["mid", "outward"] as const;
-      setPieSubExpenseTxCount(
-        results.map((e, index) => ({
-          value: e.transactionCount,
-          text: `${e.subExpenseType} (${e.transactionCount})`,
-          color: subExpenseDataShades[index].color,
-          textColor: subExpenseDataShades[index].textColor,
-          labelPosition: labelPositions[index % labelPositions.length],
-        })),
-      );
-      setPieSubExpenseAmount(
-        results.map((e, index) => ({
-          value: e.totalAmount,
-          text: `${e.subExpenseType} (₹${indianNumberFormatter.format(e.totalAmount)})`,
-          color: subExpenseDataShades[index].color,
-          textColor: subExpenseDataShades[index].textColor,
-          labelPosition: labelPositions[index % labelPositions.length],
-        })),
-      );
-      const [receiveToFromStateData, sendToFromStateData] = await Promise.all([
-        getTopToFromStats("Receive", timePeriod, 5),
-        getTopToFromStats("Send", timePeriod, 5),
-      ]);
-      // setReceiveToFromStateData(
-      //   receiveToFromStateData.map((e) => ({
-      //     value: e.transactionCount,
-      //     label: e.toFrom,
-      //   })),
-      // );
-      console.log(receiveToFromStateData);
-      console.log(sendToFromStateData);
-      const sendToFromBubbleColors = generateColorShades(
-        theme.colors.primaryContainer,
-        sendToFromStateData.length + 1,
-      );
-      const receiveToFromBubbleColors = generateColorShades(
-        theme.colors.primaryContainer,
-        receiveToFromStateData.length + 1,
-      );
-      sendToFromBubbleColors.shift();
-      receiveToFromBubbleColors.shift();
-      setReceiveToFromStateData(
-        receiveToFromStateData.map((e, index) => ({
-          y: e.totalAmount,
-          x: e.transactionCount,
-          customBubble: () => (
-            <View
-              style={{
-                backgroundColor: receiveToFromBubbleColors[index].color,
-                width: 15,
-                height: 15,
-                borderRadius: 10,
-              }}
-            />
-          ),
-          labelShiftX: 18,
-          labelShiftY: -5,
-          labelWidth: 300,
-          labelComponent: () => <Text selectable>{e.toFrom}</Text>,
-        })),
-      );
-      setSendToFromStateData(
-        sendToFromStateData.map((e, index) => ({
-          y: e.totalAmount,
-          x: e.transactionCount,
-          customBubble: () => (
-            <View
-              style={{
-                backgroundColor: sendToFromBubbleColors[index].color,
-                width: 15,
-                height: 15,
-                borderRadius: 10,
-              }}
-            />
-          ),
-          labelShiftX: 18,
-          labelShiftY: -5,
-          labelWidth: 300,
-          labelComponent: () => <Text selectable>{e.toFrom}</Text>,
-        })),
-      );
-      // await new Promise((resolve) => setTimeout(resolve, 1500));
-    } catch (e) {
-      console.error(e);
+      const startDate = getPeriodStartDate(timePeriod);
+      const rows = await getTransactions({
+        timeRange: startDate ? { start: startDate } : undefined,
+        limit: 5000,
+      });
+      setStats(computePeriodStats(rows, timePeriod));
+    } catch (err) {
+      log.error("Failed to load stats:", err);
     } finally {
-      setTimeout(() => setIsLoading(false), 200);
+      setIsLoading(false);
     }
   }, [timePeriod]);
 
-  useEffect(() => {
-    loadData();
-  }, [theme.colors, loadData]);
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+    }, [loadData]),
+  );
+
+  const subTypeColors: Record<SubExpenseType, string> = useMemo(
+    () => ({
+      Send: theme.colors.customError,
+      Receive: theme.colors.customSuccess,
+      Lend: theme.colors.tertiary,
+      Borrow: theme.colors.primary,
+    }),
+    [theme.colors],
+  );
+
+  const pieData: pieDataItem[] = useMemo(() => {
+    const nonZero = stats.subTypeBreakdown.filter((item) =>
+      breakdownMode === "amount" ? item.amount > 0 : item.count > 0,
+    );
+    return nonZero.map((item) => ({
+      value: breakdownMode === "amount" ? item.amount : item.count,
+      color: subTypeColors[item.subExpenseType],
+    }));
+  }, [stats.subTypeBreakdown, breakdownMode, subTypeColors]);
+
+  const barData: barDataItem[] = useMemo(() => {
+    const items: barDataItem[] = [];
+    const barWidth = stats.cashflowSeries.length > 8 ? 8 : 11;
+    const groupSpacing = stats.cashflowSeries.length > 8 ? 14 : 20;
+
+    stats.cashflowSeries.forEach((bucket) => {
+      items.push({
+        value: bucket.inflow,
+        label: bucket.label,
+        spacing: 3,
+        labelWidth: barWidth * 2 + 12,
+        labelTextStyle: {
+          color: theme.colors.onSurfaceVariant,
+          fontSize: 11,
+        },
+        frontColor: theme.colors.customSuccess,
+      });
+      items.push({
+        value: bucket.outflow,
+        spacing: groupSpacing,
+        frontColor: theme.colors.primary,
+      });
+    });
+
+    return items;
+  }, [stats.cashflowSeries, theme.colors]);
+
+  const activeParties =
+    partyMode === "outflow" ? stats.topOutflowParties : stats.topInflowParties;
+  const chartWidth = Math.max(220, width - 84);
+  const netPrefix =
+    stats.netTotal > 0 ? "+" : stats.netTotal < 0 ? "−" : "";
+  const hasCreditActivity =
+    stats.creditHealth.openCount > 0 || stats.creditHealth.settledCount > 0;
+  const totalGrossVolume = stats.subTypeBreakdown.reduce(
+    (s, it) => s + it.amount,
+    0,
+  );
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
       <Appbar.Header>
-        <Appbar.Content title={`Stats (${timePeriod})`} />
+        <Appbar.Content title="Stats" style={{ marginLeft: 8 }} />
         <Appbar.Action
-          icon="filter"
-          loading={isLoading}
-          onPress={() => {
-            if (isLoading) return;
-            timePeriodDropdownRef.current?.focus();
-          }}
+          icon="refresh"
+          disabled={isLoading}
+          onPress={loadData}
+          accessibilityLabel="Refresh stats"
         />
       </Appbar.Header>
-      <View style={{ height: 1, overflow: "hidden", opacity: 0 }}>
-        <Dropdown
-          ref={timePeriodDropdownRef}
-          options={StatsTimePeriods.map((period) => ({
-            label: period,
-            value: period,
-          }))}
-          onSelect={(value) => {
-            setTimePeriod(value as StatsTimePeriod);
-          }}
-          value={timePeriod}
-          hideMenuHeader
-        />
-      </View>
-      <ScrollView>
-        <View
-          style={{
-            flex: 1,
-            minHeight: dim.height,
-            padding: 10,
-            alignItems: "center",
-            gap: 20,
-          }}
+
+      <ScrollView
+        contentContainerStyle={{
+          paddingHorizontal: 14,
+          paddingBottom: 32,
+          gap: 14,
+        }}
+        refreshControl={
+          <RefreshControl refreshing={isLoading} onRefresh={loadData} />
+        }
+      >
+        {/* Time Period Filter Chips */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 8, paddingVertical: 4 }}
         >
-          {/*<View
+          {STATS_TIME_PERIODS.map((period) => {
+            const active = period === timePeriod;
+            return (
+              <Chip
+                key={period}
+                testID={`stats-period-${period}`}
+                mode={active ? "flat" : "outlined"}
+                selected={active}
+                showSelectedOverlay
+                compact
+                onPress={() => setTimePeriod(period)}
+              >
+                {period}
+              </Chip>
+            );
+          })}
+        </ScrollView>
+
+        {stats.txCount === 0 ? (
+          <Surface
+            elevation={0}
             style={{
-              flex: 1,
-              flexDirection: "row",
-              justifyContent: "space-between",
+              borderRadius: 16,
+              borderWidth: 1,
+              borderColor: theme.colors.outlineVariant,
+              backgroundColor: theme.colors.surface,
+              paddingVertical: 44,
+              paddingHorizontal: 24,
+              alignItems: "center",
+              gap: 10,
             }}
-          >*/}
-          {/*<Skeleton
-            isLoading={isLoading}
-            layout={[
-              {
-                width: dim.width - 40,
-                height:
-                  dim.width * 0.4 + dim.width * 0.08 + 10 + 16 * dim.fontScale,
-              },
-              {
-                width: dim.width - 40,
-                height:
-                  dim.width * 0.4 + dim.width * 0.08 + 10 + 16 * dim.fontScale,
-              },
-            ]}
-
-            boneColor={theme.colors.surface}
-            highlightColor={theme.colors.surfaceVariant}
-            containerStyle={{
-              borderRadius: theme.roundness * 2,
-              overflow: "hidden",
-              gap: 20,
-              elevation: 5,
-            }}
-          >*/}
-          <View style={{ gap: 20, flex: 1 }}>
-            <Card
+          >
+            <Surface
+              elevation={0}
               style={{
-                paddingHorizontal: 10,
-                paddingVertical: 20,
-                width: dim.width - 40,
+                width: 60,
+                height: 60,
+                borderRadius: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: theme.colors.surfaceVariant,
               }}
             >
-              <View style={{ flexDirection: "row", gap: dim.width * 0.08 }}>
-                <PieChart
-                  data={pieSubExpenseTxCount}
-                  // showText
-                  donut
-                  innerCircleColor={theme.colors.surface}
-                  radius={dim.width * 0.2}
+              <Icon
+                source="chart-box-outline"
+                size={28}
+                color={theme.colors.onSurfaceVariant}
+              />
+            </Surface>
+            <Text variant="titleMedium" style={{ fontWeight: "600" }}>
+              No data for {timePeriod}
+            </Text>
+            <Text
+              variant="bodySmall"
+              style={{
+                color: theme.colors.onSurfaceVariant,
+                textAlign: "center",
+                maxWidth: 260,
+              }}
+            >
+              Try selecting another time period or add a transaction to see
+              cashflow trends and breakdowns.
+            </Text>
+          </Surface>
+        ) : (
+          <>
+            {/* KPI Summary Card */}
+            <Surface
+              elevation={0}
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: theme.colors.outlineVariant,
+                backgroundColor: theme.colors.surface,
+                padding: 16,
+                gap: 14,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  gap: 12,
+                }}
+              >
+                <View>
+                  <Text
+                    variant="labelSmall"
+                    style={{
+                      color: theme.colors.onSurfaceVariant,
+                      letterSpacing: 0.3,
+                    }}
+                  >
+                    Net Cashflow · {timePeriod}
+                  </Text>
+                  <Text
+                    variant="headlineMedium"
+                    style={{
+                      fontWeight: "700",
+                      fontVariant: ["tabular-nums"],
+                      color:
+                        stats.netTotal >= 0
+                          ? theme.colors.customSuccess
+                          : theme.colors.customError,
+                      marginTop: 2,
+                    }}
+                  >
+                    {netPrefix}₹
+                    {indianNumberFormatter.format(Math.abs(stats.netTotal))}
+                  </Text>
+                </View>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text variant="labelMedium" style={{ fontWeight: "600" }}>
+                    {stats.txCount}{" "}
+                    {stats.txCount === 1 ? "transaction" : "transactions"}
+                  </Text>
+                  <Text
+                    variant="labelSmall"
+                    style={{
+                      color: theme.colors.onSurfaceVariant,
+                      fontVariant: ["tabular-nums"],
+                      marginTop: 2,
+                    }}
+                  >
+                    Avg ₹{indianNumberFormatter.format(stats.avgTxAmount)}
+                  </Text>
+                </View>
+              </View>
+
+              <Divider />
+
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    variant="labelSmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                  >
+                    Total In
+                  </Text>
+                  <Text
+                    variant="titleMedium"
+                    style={{
+                      fontWeight: "700",
+                      color: theme.colors.customSuccess,
+                      fontVariant: ["tabular-nums"],
+                      marginTop: 2,
+                    }}
+                  >
+                    +₹{indianNumberFormatter.format(stats.inflowTotal)}
+                  </Text>
+                </View>
+                <View
+                  style={{
+                    width: 1,
+                    height: 30,
+                    backgroundColor: theme.colors.outlineVariant,
+                    marginHorizontal: 14,
+                  }}
                 />
-                <View style={{ flex: 1, justifyContent: "space-evenly" }}>
-                  {pieSubExpenseTxCount.map((item, index) => (
+                <View style={{ flex: 1 }}>
+                  <Text
+                    variant="labelSmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                  >
+                    Total Out
+                  </Text>
+                  <Text
+                    variant="titleMedium"
+                    style={{
+                      fontWeight: "700",
+                      color: theme.colors.onSurface,
+                      fontVariant: ["tabular-nums"],
+                      marginTop: 2,
+                    }}
+                  >
+                    ₹{indianNumberFormatter.format(stats.outflowTotal)}
+                  </Text>
+                </View>
+              </View>
+            </Surface>
+
+            {/* Cashflow Trend BarChart */}
+            {barData.length > 0 ? (
+              <Surface
+                elevation={0}
+                style={{
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  backgroundColor: theme.colors.surface,
+                  padding: 16,
+                  gap: 12,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text variant="titleSmall" style={{ fontWeight: "700" }}>
+                    Cashflow Trend
+                  </Text>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      gap: 12,
+                    }}
+                  >
                     <View
-                      key={index}
                       style={{
                         flexDirection: "row",
-                        gap: 10,
                         alignItems: "center",
+                        gap: 5,
                       }}
                     >
                       <View
                         style={{
-                          width: 10,
-                          height: 10,
-                          backgroundColor: item.color,
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: theme.colors.customSuccess,
                         }}
                       />
-                      <Text key={index}>{item.text}</Text>
+                      <Text
+                        variant="labelSmall"
+                        style={{ color: theme.colors.onSurfaceVariant }}
+                      >
+                        In
+                      </Text>
                     </View>
-                  ))}
-                </View>
-              </View>
-              <Text
-                style={{
-                  textAlign: "center",
-                  wordWrap: "break-word",
-                  marginTop: 10,
-                  fontSize: 16 * dim.fontScale,
-                }}
-              >
-                Sub expense transaction count
-              </Text>
-            </Card>
-            <Card
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 20,
-                width: dim.width - 40,
-              }}
-            >
-              <View style={{ flexDirection: "row", gap: dim.width * 0.08 }}>
-                <PieChart
-                  data={pieSubExpenseAmount}
-                  // showText
-                  donut
-                  innerCircleColor={theme.colors.surface}
-                  radius={dim.width * 0.2}
-                />
-                <View style={{ flex: 1, justifyContent: "space-evenly" }}>
-                  {pieSubExpenseAmount.map((item, index) => (
                     <View
-                      key={item.text}
                       style={{
                         flexDirection: "row",
-                        gap: 10,
                         alignItems: "center",
+                        gap: 5,
                       }}
                     >
                       <View
                         style={{
-                          width: 10,
-                          height: 10,
-                          backgroundColor: item.color,
+                          width: 8,
+                          height: 8,
+                          borderRadius: 4,
+                          backgroundColor: theme.colors.primary,
                         }}
                       />
-                      <Text>{item.text}</Text>
+                      <Text
+                        variant="labelSmall"
+                        style={{ color: theme.colors.onSurfaceVariant }}
+                      >
+                        Out
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+
+                <BarChart
+                  data={barData}
+                  width={chartWidth}
+                  height={160}
+                  barWidth={stats.cashflowSeries.length > 8 ? 8 : 11}
+                  roundedTop
+                  noOfSections={4}
+                  xAxisThickness={1}
+                  yAxisThickness={0}
+                  xAxisColor={theme.colors.outlineVariant}
+                  rulesColor={theme.colors.outlineVariant}
+                  rulesType="dashed"
+                  yAxisTextStyle={{
+                    color: theme.colors.onSurfaceVariant,
+                    fontSize: 10,
+                  }}
+                  isAnimated
+                />
+              </Surface>
+            ) : null}
+
+            {/* Subtype Breakdown Donut + Toggle */}
+            <Surface
+              elevation={0}
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: theme.colors.outlineVariant,
+                backgroundColor: theme.colors.surface,
+                padding: 16,
+                gap: 14,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <Text variant="titleSmall" style={{ fontWeight: "700" }}>
+                  By Type
+                </Text>
+                <View style={{ width: 170 }}>
+                  <SegmentedButtons
+                    value={breakdownMode}
+                    onValueChange={(v) => setBreakdownMode(v as BreakdownMode)}
+                    density="small"
+                    buttons={[
+                      { value: "amount", label: "Amount" },
+                      { value: "count", label: "Count" },
+                    ]}
+                  />
+                </View>
+              </View>
+
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 16,
+                }}
+              >
+                <PieChart
+                  data={pieData}
+                  donut
+                  radius={58}
+                  innerRadius={38}
+                  innerCircleColor={theme.colors.surface}
+                  centerLabelComponent={() => (
+                    <View style={{ alignItems: "center" }}>
+                      <Text
+                        variant="labelSmall"
+                        style={{ color: theme.colors.onSurfaceVariant }}
+                      >
+                        {breakdownMode === "amount" ? "Volume" : "Total"}
+                      </Text>
+                      <Text
+                        variant="labelMedium"
+                        style={{
+                          fontWeight: "700",
+                          fontVariant: ["tabular-nums"],
+                        }}
+                      >
+                        {breakdownMode === "amount"
+                          ? `₹${indianNumberFormatter.format(totalGrossVolume)}`
+                          : stats.txCount}
+                      </Text>
+                    </View>
+                  )}
+                />
+
+                <View style={{ flex: 1, gap: 8 }}>
+                  {stats.subTypeBreakdown.map((item) => {
+                    const val =
+                      breakdownMode === "amount"
+                        ? `₹${indianNumberFormatter.format(item.amount)}`
+                        : `${item.count}`;
+                    const pct =
+                      breakdownMode === "amount"
+                        ? item.amountSharePct
+                        : item.countSharePct;
+                    return (
+                      <View
+                        key={item.subExpenseType}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 10,
+                              height: 10,
+                              borderRadius: 3,
+                              backgroundColor:
+                                subTypeColors[item.subExpenseType],
+                            }}
+                          />
+                          <Text variant="bodySmall">{item.subExpenseType}</Text>
+                        </View>
+                        <Text
+                          variant="bodySmall"
+                          style={{
+                            fontWeight: "600",
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          {val}{" "}
+                          <Text
+                            variant="labelSmall"
+                            style={{ color: theme.colors.onSurfaceVariant }}
+                          >
+                            ({pct}%)
+                          </Text>
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              </View>
+            </Surface>
+
+            {/* Credit Health Card */}
+            {hasCreditActivity ? (
+              <Surface
+                elevation={0}
+                style={{
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  backgroundColor: theme.colors.surface,
+                  padding: 16,
+                  gap: 12,
+                }}
+              >
+                <View
+                  style={{
+                    flexDirection: "row",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                  }}
+                >
+                  <Text variant="titleSmall" style={{ fontWeight: "700" }}>
+                    Credit Status
+                  </Text>
+                  <Text
+                    variant="labelSmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                  >
+                    {stats.creditHealth.openCount} open ·{" "}
+                    {stats.creditHealth.settledCount} settled
+                  </Text>
+                </View>
+
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      variant="labelSmall"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      To Receive (Lent)
+                    </Text>
+                    <Text
+                      variant="titleMedium"
+                      style={{
+                        fontWeight: "700",
+                        color: theme.colors.customSuccess,
+                        fontVariant: ["tabular-nums"],
+                        marginTop: 2,
+                      }}
+                    >
+                      ₹
+                      {indianNumberFormatter.format(
+                        stats.creditHealth.receivablePending,
+                      )}
+                    </Text>
+                  </View>
+                  <View
+                    style={{
+                      width: 1,
+                      height: 30,
+                      backgroundColor: theme.colors.outlineVariant,
+                      marginHorizontal: 14,
+                    }}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text
+                      variant="labelSmall"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      To Pay (Borrowed)
+                    </Text>
+                    <Text
+                      variant="titleMedium"
+                      style={{
+                        fontWeight: "700",
+                        color: theme.colors.customError,
+                        fontVariant: ["tabular-nums"],
+                        marginTop: 2,
+                      }}
+                    >
+                      ₹
+                      {indianNumberFormatter.format(
+                        stats.creditHealth.payablePending,
+                      )}
+                    </Text>
+                  </View>
+                </View>
+              </Surface>
+            ) : null}
+
+            {/* Top Counterparties (Ranked Horizontal Bars) */}
+            <Surface
+              elevation={0}
+              style={{
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: theme.colors.outlineVariant,
+                backgroundColor: theme.colors.surface,
+                padding: 16,
+                gap: 12,
+              }}
+            >
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <Text variant="titleSmall" style={{ fontWeight: "700" }}>
+                  Top Counterparties
+                </Text>
+                <View style={{ width: 170 }}>
+                  <SegmentedButtons
+                    value={partyMode}
+                    onValueChange={(v) => setPartyMode(v as PartyMode)}
+                    density="small"
+                    buttons={[
+                      { value: "outflow", label: "Sent" },
+                      { value: "inflow", label: "Received" },
+                    ]}
+                  />
+                </View>
+              </View>
+
+              {activeParties.length === 0 ? (
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  No {partyMode === "outflow" ? "outgoing" : "incoming"}{" "}
+                  transactions in this period.
+                </Text>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  {activeParties.map((party) => (
+                    <View key={party.name} style={{ gap: 5 }}>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                        }}
+                      >
+                        <Text
+                          variant="bodyMedium"
+                          numberOfLines={1}
+                          style={{ flex: 1, fontWeight: "500" }}
+                        >
+                          {party.name}
+                        </Text>
+                        <Text
+                          variant="bodySmall"
+                          style={{
+                            fontWeight: "600",
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          ₹{indianNumberFormatter.format(party.amount)}{" "}
+                          <Text
+                            variant="labelSmall"
+                            style={{ color: theme.colors.onSurfaceVariant }}
+                          >
+                            · {party.count} tx
+                          </Text>
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          height: 5,
+                          borderRadius: 3,
+                          backgroundColor: theme.colors.surfaceVariant,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: "100%",
+                            width: `${party.sharePct}%`,
+                            borderRadius: 3,
+                            backgroundColor:
+                              partyMode === "inflow"
+                                ? theme.colors.customSuccess
+                                : theme.colors.primary,
+                          }}
+                        />
+                      </View>
                     </View>
                   ))}
                 </View>
-              </View>
-              <Text
+              )}
+            </Surface>
+
+            {/* Top Tags */}
+            {stats.topTags.length > 0 ? (
+              <Surface
+                elevation={0}
                 style={{
-                  textAlign: "center",
-                  wordWrap: "break-word",
-                  marginTop: 10,
-                  fontSize: 16 * dim.fontScale,
+                  borderRadius: 16,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  backgroundColor: theme.colors.surface,
+                  padding: 16,
+                  gap: 12,
                 }}
               >
-                Sub expense transaction amount
-              </Text>
-            </Card>
-            <Card
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 20,
-                width: dim.width - 40,
-              }}
-            >
-              <BubbleChart
-                data={sendToFromStateData}
-                height={300}
-                width={dim.width - 100}
-
-                xAxisLabelTextStyle={{
-                  color: theme.colors.onSurface,
-                  fontSize: 12,
-                }}
-                yAxisTextStyle={{
-                  color: theme.colors.onSurface,
-                  fontSize: 12,
-                }}
-                xAxisColor={theme.colors.onSurfaceDisabled}
-                yAxisColor={theme.colors.onSurfaceDisabled}
-                rulesColor={theme.colors.surfaceDisabled}
-              />
-              <Text
-                style={{
-                  textAlign: "center",
-                  wordWrap: "break-word",
-                  marginTop: 10,
-                  fontSize: 16 * dim.fontScale,
-                }}
-              >
-                Money spend count + amount
-              </Text>
-            </Card>
-            <Card
-              style={{
-                paddingHorizontal: 10,
-                paddingVertical: 20,
-                width: dim.width - 40,
-              }}
-            >
-              <BubbleChart
-                data={receiveToFromStateData}
-                height={300}
-                width={dim.width - 100}
-
-                xAxisLabelTextStyle={{
-                  color: theme.colors.onSurface,
-                  fontSize: 12,
-                }}
-                yAxisTextStyle={{
-                  color: theme.colors.onSurface,
-                  fontSize: 12,
-                }}
-
-                xAxisColor={theme.colors.onSurfaceDisabled}
-                yAxisColor={theme.colors.onSurfaceDisabled}
-                rulesColor={theme.colors.surfaceDisabled}
-              />
-              <Text
-                style={{
-                  textAlign: "center",
-                  wordWrap: "break-word",
-                  marginTop: 10,
-                  fontSize: 16 * dim.fontScale,
-                }}
-              >
-                Money received count + amount
-              </Text>
-            </Card>
-          </View>
-          {/*</Skeleton>*/}
-
-          {/*</View>*/}
-        </View>
+                <Text variant="titleSmall" style={{ fontWeight: "700" }}>
+                  Top Tags
+                </Text>
+                <View style={{ gap: 10 }}>
+                  {stats.topTags.map((tagItem) => (
+                    <View key={tagItem.tag} style={{ gap: 5 }}>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 10,
+                        }}
+                      >
+                        <Text
+                          variant="bodyMedium"
+                          numberOfLines={1}
+                          style={{ flex: 1, fontWeight: "500" }}
+                        >
+                          #{tagItem.tag}
+                        </Text>
+                        <Text
+                          variant="bodySmall"
+                          style={{
+                            fontWeight: "600",
+                            fontVariant: ["tabular-nums"],
+                          }}
+                        >
+                          ₹{indianNumberFormatter.format(tagItem.amount)}{" "}
+                          <Text
+                            variant="labelSmall"
+                            style={{ color: theme.colors.onSurfaceVariant }}
+                          >
+                            · {tagItem.count} tx
+                          </Text>
+                        </Text>
+                      </View>
+                      <View
+                        style={{
+                          height: 5,
+                          borderRadius: 3,
+                          backgroundColor: theme.colors.surfaceVariant,
+                          overflow: "hidden",
+                        }}
+                      >
+                        <View
+                          style={{
+                            height: "100%",
+                            width: `${tagItem.sharePct}%`,
+                            borderRadius: 3,
+                            backgroundColor: theme.colors.secondary,
+                          }}
+                        />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </Surface>
+            ) : null}
+          </>
+        )}
       </ScrollView>
     </View>
   );
