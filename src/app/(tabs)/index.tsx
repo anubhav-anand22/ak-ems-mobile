@@ -24,6 +24,13 @@ import { log } from "@/lib/log";
 import { indianNumberFormatter } from "@/lib/numFormator";
 import { extractCoordinates, openLocationInGoogleMaps } from "@/lib/locationUtils";
 import { getTransactionLinkedWallets } from "@/lib/walletUtils";
+import { getHiddenHomeWalletIds } from "@/lib/walletStorage";
+import {
+  buildHomeFeedRows,
+  computeHomeFeedSummary,
+  HomeFeedRow,
+  isInflowSubType,
+} from "@/lib/homeFeedUtils";
 import ReactiveKVStore from "@/lib/reactiveKV";
 import { sendSMSMsg } from "@/lib/sendSMSMsg";
 import updateWidget from "@/widget/updateWidget";
@@ -111,7 +118,7 @@ export default function HomeScreen() {
     mode?: "edit" | "add";
   }>();
 
-  const flashlistRef = useRef<FlashListRef<TransactionType>>(null);
+  const flashlistRef = useRef<FlashListRef<HomeFeedRow>>(null);
   const fetchIdRef = useRef(0); // Tracks the latest request to prevent search race conditions
   const advanceSearchRef = useRef<AdvanceSearchRef>(null);
   const addConfirm = useGlobalState((s) => s.addConfirm);
@@ -120,6 +127,7 @@ export default function HomeScreen() {
 
   const [transactions, setTransactions] = useState<TransactionType[]>([]);
   const [wallets, setWallets] = useState<WalletType[]>([]);
+  const [hiddenHomeWalletIds, setHiddenHomeWalletIds] = useState<number[]>([]);
   const [fullScreenImageUri, setFullScreenImageUri] = useState<string | null>(
     null,
   );
@@ -250,6 +258,7 @@ export default function HomeScreen() {
     useCallback(() => {
       loadTransactions({});
       getWallets().then(setWallets).catch(log.error);
+      getHiddenHomeWalletIds().then(setHiddenHomeWalletIds).catch(log.error);
     }, []),
   );
 
@@ -261,6 +270,16 @@ export default function HomeScreen() {
   const selectedTransactions = useMemo(
     () => transactions.filter((t) => selected.has(t.id)),
     [transactions, selected],
+  );
+
+  const feedRows = useMemo(
+    () => buildHomeFeedRows(transactions),
+    [transactions],
+  );
+
+  const feedSummary = useMemo(
+    () => computeHomeFeedSummary(transactions, wallets, hiddenHomeWalletIds),
+    [transactions, wallets, hiddenHomeWalletIds],
   );
 
   const navigation = useNavigation();
@@ -871,7 +890,111 @@ export default function HomeScreen() {
 
       <FlashList
         ListHeaderComponent={
-          <View style={{ marginBottom: 10 }}>
+          <View style={{ gap: 10, marginBottom: 6 }}>
+            {wallets.length > 0 || transactions.length > 0 ? (
+              <Surface
+                elevation={0}
+                style={{
+                  borderRadius: 14,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outlineVariant,
+                  backgroundColor: theme.colors.surface,
+                  paddingHorizontal: 14,
+                  paddingVertical: 12,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                }}
+              >
+                <Pressable
+                  onPress={() => router.push("/wallet" as any)}
+                  style={{ flex: 1, minWidth: 0 }}
+                >
+                  <Text
+                    variant="labelSmall"
+                    style={{
+                      color: theme.colors.onSurfaceVariant,
+                      letterSpacing: 0.3,
+                    }}
+                  >
+                    {feedSummary.walletCount > 0
+                      ? `Wallets (${feedSummary.walletCount})`
+                      : "Pending Credit"}
+                  </Text>
+                  <Text
+                    variant="titleLarge"
+                    style={{
+                      fontWeight: "700",
+                      fontVariant: ["tabular-nums"],
+                      marginTop: 2,
+                    }}
+                    numberOfLines={1}
+                  >
+                    ₹
+                    {indianNumberFormatter.format(
+                      feedSummary.walletCount > 0
+                        ? feedSummary.totalWalletBalance
+                        : feedSummary.pendingCreditTotal,
+                    )}
+                  </Text>
+                </Pressable>
+
+                <View
+                  style={{
+                    width: 1,
+                    height: 30,
+                    backgroundColor: theme.colors.outlineVariant,
+                  }}
+                />
+
+                <View
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 14,
+                  }}
+                >
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text
+                      variant="labelSmall"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      In
+                    </Text>
+                    <Text
+                      variant="titleSmall"
+                      style={{
+                        fontWeight: "600",
+                        color: theme.colors.customSuccess,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                    >
+                      +₹{indianNumberFormatter.format(feedSummary.inflowTotal)}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text
+                      variant="labelSmall"
+                      style={{ color: theme.colors.onSurfaceVariant }}
+                    >
+                      Out
+                    </Text>
+                    <Text
+                      variant="titleSmall"
+                      style={{
+                        fontWeight: "600",
+                        color: theme.colors.onSurface,
+                        fontVariant: ["tabular-nums"],
+                      }}
+                    >
+                      ₹{indianNumberFormatter.format(feedSummary.outflowTotal)}
+                    </Text>
+                  </View>
+                </View>
+              </Surface>
+            ) : null}
+
             <SegmentedButtons<ExpenseTypeA>
               value={txType}
               onValueChange={setTxType}
@@ -879,7 +1002,7 @@ export default function HomeScreen() {
                 value: e,
                 label: e,
               }))}
-              theme={{ roundness: 2 }}
+              theme={{ roundness: 3 }}
             />
           </View>
         }
@@ -890,21 +1013,65 @@ export default function HomeScreen() {
               alignItems: "center",
               justifyContent: "center",
               flex: 1,
-              paddingVertical: 30,
+              paddingVertical: 48,
+              paddingHorizontal: 24,
               gap: 10,
             }}
           >
+            <Surface
+              elevation={0}
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: theme.colors.surfaceVariant,
+                marginBottom: 4,
+              }}
+            >
+              <Icon
+                source={isSearchInpShow ? "magnify-close" : "receipt-text-outline"}
+                size={30}
+                color={theme.colors.onSurfaceVariant}
+              />
+            </Surface>
             <Text
-              style={{ fontWeight: "500", fontSize: 18, textAlign: "center" }}
+              variant="titleMedium"
+              style={{ fontWeight: "600", textAlign: "center" }}
             >
               {isSearchInpShow
-                ? "Nothing was found"
-                : "No expense item\nAdd new"}
+                ? "No matching transactions"
+                : "No transactions yet"}
             </Text>
-            <Icon
-              source={"cloud-question-outline"}
-              size={Math.min(dimention.width, dimention.height) / 5}
-            />
+            <Text
+              variant="bodySmall"
+              style={{
+                color: theme.colors.onSurfaceVariant,
+                textAlign: "center",
+                maxWidth: 260,
+              }}
+            >
+              {isSearchInpShow
+                ? "Try adjusting your search query or date filters."
+                : "Record an expense, credit, or transfer to start tracking."}
+            </Text>
+            <Button
+              mode="contained-tonal"
+              style={{ marginTop: 6 }}
+              icon={isSearchInpShow ? "close" : "plus"}
+              onPress={() => {
+                if (isSearchInpShow) {
+                  setIsSearchInpShow(false);
+                  setSearchQuery("");
+                  loadTransactions({ isLoadMore: false, overrideSearch: "" });
+                } else {
+                  router.push("/add-expense");
+                }
+              }}
+            >
+              {isSearchInpShow ? "Clear Search" : "Add Expense"}
+            </Button>
           </View>
         }
         onEndReached={() => {
@@ -919,54 +1086,98 @@ export default function HomeScreen() {
             onRefresh={() => loadTransactions({ isLoadMore: false })}
           />
         }
-        data={transactions}
+        data={feedRows}
+        getItemType={(row) => row.type}
         ListFooterComponent={<View style={{ width: 100, height: 150 }} />}
-        renderItem={({ item, index }) => (
-          <ExpenseItem
-            data={item}
-            walletNameMap={walletNameMap}
-            theme={theme}
-            dimention={dimention}
-            addConfirm={addConfirm}
-            deleteItem={deleteItem}
-            onOpenImage={(uri) => setFullScreenImageUri(uri)}
-            addSelected={() =>
-              setSelected((p) => {
-                const newSelected = new Set(p);
-                newSelected.add(item.id);
-                return newSelected;
-              })
-            }
-            removeSelected={() =>
-              setSelected((p) => {
-                const newSelected = new Set(p);
-                newSelected.delete(item.id);
-                return newSelected;
-              })
-            }
-            isSelected={selected.has(item.id)}
-            isSelectionActive={selected.size > 0}
-            setMenuPos={(x, y) =>
-              setMenuPos({
-                x,
-                y,
-                itemId: item.id,
-                itemIndex: index,
-                isCredit: item.expenseType === "Credit",
-              })
-            }
-          />
-        )}
-        keyExtractor={(item) => item.id.toString()}
-        ItemSeparatorComponent={Seperator.S10}
-        contentContainerStyle={{ padding: 10 }}
+        renderItem={({ item }) => {
+          if (item.type === "header") {
+            const netPrefix =
+              item.netAmount > 0 ? "+" : item.netAmount < 0 ? "−" : "";
+            return (
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  paddingHorizontal: 4,
+                  paddingTop: 12,
+                  paddingBottom: 6,
+                }}
+              >
+                <Text
+                  variant="labelMedium"
+                  style={{
+                    color: theme.colors.onSurfaceVariant,
+                    fontWeight: "600",
+                    letterSpacing: 0.4,
+                  }}
+                >
+                  {item.label}
+                </Text>
+                <Text
+                  variant="labelSmall"
+                  style={{
+                    color: theme.colors.onSurfaceVariant,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {netPrefix}₹
+                  {indianNumberFormatter.format(Math.abs(item.netAmount))}
+                </Text>
+              </View>
+            );
+          }
+
+          const tx = item.transaction;
+          return (
+            <ExpenseItem
+              data={tx}
+              walletNameMap={walletNameMap}
+              theme={theme}
+              dimention={dimention}
+              addConfirm={addConfirm}
+              deleteItem={deleteItem}
+              onOpenImage={(uri) => setFullScreenImageUri(uri)}
+              addSelected={() =>
+                setSelected((p) => {
+                  const newSelected = new Set(p);
+                  newSelected.add(tx.id);
+                  return newSelected;
+                })
+              }
+              removeSelected={() =>
+                setSelected((p) => {
+                  const newSelected = new Set(p);
+                  newSelected.delete(tx.id);
+                  return newSelected;
+                })
+              }
+              isSelected={selected.has(tx.id)}
+              isSelectionActive={selected.size > 0}
+              setMenuPos={(x, y) =>
+                setMenuPos({
+                  x,
+                  y,
+                  itemId: tx.id,
+                  itemIndex: transactions.findIndex((t) => t.id === tx.id),
+                  isCredit: tx.expenseType === "Credit",
+                })
+              }
+            />
+          );
+        }}
+        keyExtractor={(item) => item.key}
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 10 }}
       />
-      <FAB
-        testID="index-screen-add-expense-fab-btn"
-        icon="plus"
-        style={styles.fab}
-        onPress={() => router.push("/add-expense")}
-      />
+      {selected.size === 0 ? (
+        <FAB
+          testID="index-screen-add-expense-fab-btn"
+          icon="plus"
+          style={styles.fab}
+          onPress={() => router.push("/add-expense")}
+        />
+      ) : null}
 
       <RecentUsersModal
         visible={userExplorer.step === "recent-users"}
@@ -1121,6 +1332,16 @@ const ExpenseItem = ({
   }, [data.id]);
 
   const totalAmount = useMemo(() => getTotalAmount(data), [data]);
+  const isInflow = isInflowSubType(data.subExpenseType);
+  const isCredit = data.expenseType === "Credit";
+  const creditPaid = Number(data.creditPayment) || 0;
+  const creditRemaining = isCredit ? Math.max(0, totalAmount - creditPaid) : 0;
+  const creditProgress =
+    isCredit && totalAmount > 0
+      ? Math.min(1, Math.max(0, creditPaid / totalAmount))
+      : 0;
+  const displayAmount = isCredit ? creditRemaining : totalAmount;
+
   const locationCoords = useMemo(
     () => extractCoordinates(data.location),
     [data.location],
@@ -1130,11 +1351,23 @@ const ExpenseItem = ({
     [data.walletAllocations, walletNameMap],
   );
   const iconData = {
-    Borrow: ["credit-card-outline", 19],
-    Lend: ["hand-coin", 20],
-    Receive: ["bank-transfer-in", 24],
-    Send: ["bank-transfer-out", 24],
+    Borrow: ["credit-card-outline", 18],
+    Lend: ["hand-coin", 18],
+    Receive: ["bank-transfer-in", 20],
+    Send: ["bank-transfer-out", 20],
   } as const;
+
+  const locationLabel = useMemo(() => {
+    if (!data.location) return "";
+    return [
+      data.location.city,
+      data.location.district,
+      data.location.state,
+      data.location.isoCountryCode,
+    ]
+      .filter(Boolean)
+      .join(", ");
+  }, [data.location]);
 
   return (
     <View style={{ width: "100%" }}>
@@ -1142,10 +1375,17 @@ const ExpenseItem = ({
         testID="expense-item-card"
         layout={LinearTransition.springify()}
         key={data.id.toString()}
+        mode="outlined"
         style={{
           overflow: "hidden",
-          borderWidth: 2,
-          borderColor: isSelected ? theme.colors.primary : "transparent",
+          borderRadius: 14,
+          borderWidth: isSelected ? 1.5 : 1,
+          borderColor: isSelected
+            ? theme.colors.primary
+            : theme.colors.outlineVariant,
+          backgroundColor: isSelected
+            ? theme.colors.elevation.level2
+            : theme.colors.surface,
         }}
         onLongPress={() => addSelected(data.id)}
         onPress={() => {
@@ -1160,339 +1400,467 @@ const ExpenseItem = ({
           }
         }}
       >
-        <View
-          style={{
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 5,
-            justifyContent: "space-between",
-            backgroundColor: theme.colors.surface,
-          }}
-        >
+        <View style={{ paddingHorizontal: 14, paddingVertical: 12 }}>
+          {/* Primary Row: Semantic Icon + Party/Meta + Amount/Menu */}
           <View
             style={{
               flexDirection: "row",
               alignItems: "center",
-              gap: 5,
-              paddingHorizontal: 10,
+              gap: 12,
             }}
           >
-            <Icon
-              size={iconData[data.subExpenseType][1]}
-              source={iconData[data.subExpenseType][0]}
-            />
-            <View
-              style={{ flexDirection: "row", alignItems: "center", gap: 5 }}
-            >
-              {data.expenseType === "Simple Expense" ||
-              data.expenseType === "Credit" ? (
-                <>
-                  <Text>{data.expenseType}</Text>
-                  <View style={{ paddingTop: 2 }}>
-                    <Icon source={"circle"} size={4} />
-                  </View>
-                </>
-              ) : null}
-              <Text>{data.subExpenseType}</Text>
-              {data.interestType !== "None" ? (
-                <>
-                  <View style={{ paddingTop: 2 }}>
-                    <Icon source={"circle"} size={4} />
-                  </View>
-                  <Text>{data.interestType}</Text>
-                </>
-              ) : null}
-            </View>
-          </View>
-          <IconButton
-            testID="expense-item-menu-btn"
-            icon={"dots-horizontal"}
-            style={{ height: 24, margin: 5, zIndex: 10 }}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            onPress={(e) => {
-              e.stopPropagation();
-              const { pageX, pageY } = e.nativeEvent;
-              setMenuPos(pageX, pageY + 20);
-            }}
-          />
-        </View>
-        <Card.Content>
-          <View>
             <View
               style={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                alignItems: "flex-end",
-                // width: dimention.width - 60,
+                width: 38,
+                height: 38,
+                borderRadius: 10,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: isSelected
+                  ? theme.colors.primary
+                  : isInflow
+                    ? theme.colors.customSuccessContainer
+                    : theme.colors.surfaceVariant,
               }}
             >
+              <Icon
+                size={iconData[data.subExpenseType][1]}
+                source={
+                  isSelected ? "check" : iconData[data.subExpenseType][0]
+                }
+                color={
+                  isSelected
+                    ? theme.colors.onPrimary
+                    : isInflow
+                      ? theme.colors.customOnSuccessContainer
+                      : theme.colors.onSurfaceVariant
+                }
+              />
+            </View>
+
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text
+                variant="titleSmall"
+                numberOfLines={isExpanded ? undefined : 1}
+                style={{ fontWeight: "600" }}
+              >
+                {data.toFrom}
+              </Text>
               <View
                 style={{
-                  flex: 1,
-                  minWidth: 0, // VERY IMPORTANT
-                  marginRight: 12,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 4,
+                  marginTop: 2,
                 }}
               >
-                <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  {data.expenseType}
+                </Text>
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.outline }}
+                >
+                  •
+                </Text>
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  {data.subExpenseType}
+                </Text>
+                <Text
+                  variant="bodySmall"
+                  style={{ color: theme.colors.outline }}
+                >
+                  •
+                </Text>
+                <Text
+                  variant="bodySmall"
+                  numberOfLines={1}
+                  style={{ color: theme.colors.onSurfaceVariant }}
+                >
+                  {formatSmartDate(data.updatedAt)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={{ alignItems: "flex-end", gap: 2 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 2,
+                }}
+              >
+                <Text
+                  style={{
+                    fontSize: dimention.fontScale * 17,
+                    fontWeight: "700",
+                    fontVariant: ["tabular-nums"],
+                    color: isInflow
+                      ? theme.colors.customSuccess
+                      : theme.colors.onSurface,
+                  }}
+                >
+                  {isInflow ? "+" : ""}₹
+                  {indianNumberFormatter.format(displayAmount)}
+                </Text>
+                <IconButton
+                  testID="expense-item-menu-btn"
+                  icon="dots-horizontal"
+                  size={18}
+                  style={{ margin: 0, width: 28, height: 28 }}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    const { pageX, pageY } = e.nativeEvent;
+                    setMenuPos(pageX, pageY + 20);
+                  }}
+                />
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 4,
+                  paddingRight: 4,
+                }}
+              >
+                {data.amount.length > 1 ? (
                   <Text
-                    style={{
-                      fontSize: dimention.fontScale * 24,
-                      fontWeight: "bold",
-                    }}
+                    variant="labelSmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
                   >
-                    {indianNumberFormatter.format(
-                      data.expenseType === "Credit" && data.creditPayment
-                        ? totalAmount - data.creditPayment
-                        : totalAmount,
-                    )}
+                    {data.amount.length} items
                   </Text>
-                  <Text style={{ marginBottom: 3 }}>
-                    INR{" "}
-                    {data.expenseType === "Credit"
-                      ? `(${indianNumberFormatter.format(totalAmount)} - ${indianNumberFormatter.format(data.creditPayment || 0)})`
-                      : ""}
-                  </Text>
-                </View>
-                <Text numberOfLines={isExpanded ? undefined : 1}>
-                  {data.toFrom}
+                ) : null}
+                <Icon
+                  source={isExpanded ? "chevron-up" : "chevron-down"}
+                  size={15}
+                  color={theme.colors.onSurfaceVariant}
+                />
+              </View>
+            </View>
+          </View>
+
+          {/* Credit Progress Strip */}
+          {isCredit ? (
+            <View style={{ marginTop: 10, gap: 5 }}>
+              <View
+                style={{
+                  height: 4,
+                  borderRadius: 2,
+                  backgroundColor: theme.colors.surfaceVariant,
+                  overflow: "hidden",
+                }}
+              >
+                <View
+                  style={{
+                    height: "100%",
+                    width: `${Math.round(creditProgress * 100)}%`,
+                    backgroundColor:
+                      creditRemaining === 0
+                        ? theme.colors.customSuccess
+                        : theme.colors.primary,
+                    borderRadius: 2,
+                  }}
+                />
+              </View>
+              <View
+                style={{
+                  flexDirection: "row",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                }}
+              >
+                <Text
+                  variant="labelSmall"
+                  style={{
+                    color:
+                      creditRemaining === 0
+                        ? theme.colors.customSuccess
+                        : theme.colors.onSurfaceVariant,
+                    fontVariant: ["tabular-nums"],
+                  }}
+                >
+                  {creditRemaining === 0
+                    ? `Settled · ₹${indianNumberFormatter.format(totalAmount)}`
+                    : `₹${indianNumberFormatter.format(creditPaid)} paid of ₹${indianNumberFormatter.format(totalAmount)}`}
                 </Text>
                 {data.interestType !== "None" ? (
-                  <Text>
+                  <Text
+                    variant="labelSmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                  >
                     {data.interestType === "Compound"
-                      ? `${data.interestRate}% p.a ${data.interestTime}y, ${data.compoundingFrequency}`
-                      : `${data.interestRate}% p.a ${data.interestTime}y`}
+                      ? `${data.interestRate}% · ${data.interestTime}y (${data.compoundingFrequency})`
+                      : `${data.interestRate}% · ${data.interestTime}y (${data.interestType})`}
                   </Text>
                 ) : null}
               </View>
+            </View>
+          ) : data.interestType !== "None" ? (
+            <Text
+              variant="labelSmall"
+              style={{
+                color: theme.colors.onSurfaceVariant,
+                marginTop: 6,
+              }}
+            >
+              {data.interestType === "Compound"
+                ? `${data.interestRate}% p.a. · ${data.interestTime}y (${data.compoundingFrequency})`
+                : `${data.interestRate}% p.a. · ${data.interestTime}y (${data.interestType})`}
+            </Text>
+          ) : null}
 
-              <View
-                style={{
-                  flexDirection: "column",
-                  gap: 5,
-                  alignItems: "flex-end",
-                  flexShrink: 1,
-                  maxWidth: "48%",
-                }}
-              >
+          {/* Tags & Location Metadata */}
+          {(data.tags && data.tags.length > 0) || locationLabel ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 6,
+                marginTop: 8,
+              }}
+            >
+              {data.tags?.map((tag) => (
+                <View
+                  key={tag}
+                  style={{
+                    paddingHorizontal: 8,
+                    paddingVertical: 2,
+                    borderRadius: 6,
+                    backgroundColor: theme.colors.surfaceVariant,
+                  }}
+                >
+                  <Text
+                    variant="labelSmall"
+                    style={{ color: theme.colors.onSurfaceVariant }}
+                  >
+                    #{tag}
+                  </Text>
+                </View>
+              ))}
+              {locationLabel ? (
                 <View
                   style={{
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 5,
-                    maxWidth: "100%",
+                    gap: 3,
+                    flexShrink: 1,
                   }}
                 >
+                  <Icon
+                    source="map-marker-outline"
+                    size={13}
+                    color={theme.colors.onSurfaceVariant}
+                  />
                   <Text
+                    variant="labelSmall"
                     numberOfLines={1}
                     ellipsizeMode="tail"
-                    style={{ flexShrink: 1 }}
-                  >
-                    {formatSmartDate(data.updatedAt)}
-                  </Text>
-                  <View style={{ paddingTop: 2 }}>
-                    <Icon source={"clock-outline"} size={16} />
-                  </View>
-                </View>
-
-                {data.location ? (
-                  <View
                     style={{
-                      flexDirection: "row",
-                      alignItems: "center",
-                      gap: 5,
-                      maxWidth: "100%",
+                      color: theme.colors.onSurfaceVariant,
+                      flexShrink: 1,
                     }}
                   >
-                    <Text
-                      numberOfLines={1}
-                      ellipsizeMode="tail"
-                      style={{ flexShrink: 1 }}
-                    >
-                      {[
-                        data.location.city,
-                        data.location.district,
-                        data.location.state,
-                        data.location.isoCountryCode,
-                      ]
-                        .filter((e) => e)
-                        .join(", ")}
-                    </Text>
-                    <View style={{ paddingTop: 2 }}>
-                      <Icon source={"map-marker"} size={16} />
-                    </View>
-                  </View>
-                ) : null}
-              </View>
+                    {locationLabel}
+                  </Text>
+                </View>
+              ) : null}
             </View>
-            <View>
-              {data.tags && data.tags.length > 0 && (
+          ) : null}
+
+          {/* Expanded Section */}
+          {isExpanded ? (
+            <Animated.View
+              entering={FadeIn.duration(180)}
+              exiting={FadeOut.duration(130)}
+              layout={LinearTransition.springify()}
+              style={{ marginTop: 10 }}
+            >
+              <Divider style={{ marginBottom: 10 }} />
+
+              {linkedWallets.length > 0 ? (
                 <View
                   style={{
                     flexDirection: "row",
-                    gap: 5,
-                    marginTop: 5,
+                    gap: 6,
+                    marginBottom: 10,
                     flexWrap: "wrap",
                   }}
                 >
-                  {data.tags.map((tag) => (
-                    <Chip key={tag} compact>
-                      {tag}
-                    </Chip>
-                  ))}
-                </View>
-              )}
-            </View>
-            {isExpanded ? (
-              <Animated.View
-                entering={FadeIn.duration(200)}
-                exiting={FadeOut.duration(150)}
-                layout={LinearTransition.springify()}
-                style={{ marginTop: 5 }}
-              >
-                {linkedWallets.length > 0 ? (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      gap: 6,
-                      marginBottom: 8,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    {linkedWallets.map((w) => {
-                      const hasSnapshot =
-                        w.previousBalance !== undefined &&
-                        w.nextBalance !== undefined;
-                      return (
-                        <Surface
-                          key={`wallet-${w.walletId}`}
-                          testID={`expense-item-wallet-chip-${w.walletId}`}
-                          elevation={0}
-                          style={{
-                            flexDirection: "row",
-                            alignItems: "center",
-                            flexWrap: "wrap",
-                            gap: 6,
-                            paddingHorizontal: 10,
-                            paddingVertical: 5,
-                            borderRadius: 10,
-                            borderWidth: 1,
-                            borderColor: theme.colors.outlineVariant,
-                            backgroundColor: theme.colors.surfaceVariant,
-                            maxWidth: "100%",
-                          }}
-                        >
-                          <Icon
-                            source="wallet-outline"
-                            size={15}
-                            color={theme.colors.primary}
-                          />
-                          <Text
-                            variant="labelMedium"
-                            style={{ fontWeight: "700" }}
-                          >
-                            {linkedWallets.length > 1
-                              ? `${w.name} (₹${indianNumberFormatter.format(w.amount)})`
-                              : w.name}
-                          </Text>
-                          {hasSnapshot ? (
-                            <Text
-                              testID={`expense-item-wallet-balance-${w.walletId}`}
-                              variant="labelSmall"
-                              style={{ color: theme.colors.onSurfaceVariant }}
-                            >
-                              ₹{indianNumberFormatter.format(w.previousBalance!)}{" "}
-                              → ₹{indianNumberFormatter.format(w.nextBalance!)}
-                            </Text>
-                          ) : null}
-                        </Surface>
-                      );
-                    })}
-                  </View>
-                ) : null}
-                <View style={{ marginBottom: 10 }}>
-                  <DataTable>
-                    <DataTable.Header
-                      style={{ gap: 10, padding: 0, paddingHorizontal: 0 }}
-                    >
-                      <DataTable.Title style={{ flex: 0 }}>
-                        Amount
-                      </DataTable.Title>
-                      <DataTable.Title style={{ flex: 2 }}>
-                        Title
-                      </DataTable.Title>
-                    </DataTable.Header>
-                    {data.amount.map((am, index) => (
-                      <DataTable.Row
-                        key={index + am.title}
-                        style={{ gap: 10, padding: 0, paddingHorizontal: 0 }}
-                      >
-                        <DataTable.Cell style={{ flex: 0, marginRight: 10 }}>
-                          ₹ {indianNumberFormatter.format(am.amount)}
-                        </DataTable.Cell>
-                        <DataTable.Cell style={{ flex: 2 }}>
-                          {am.title}
-                        </DataTable.Cell>
-                      </DataTable.Row>
-                    ))}
-                  </DataTable>
-                </View>
-                {data.note ? <Text style={{ marginTop: 2 }}>{data.note}</Text> : null}
-                {data.noteImages && data.noteImages.length > 0 ? (
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ gap: 8, marginTop: 8 }}
-                  >
-                    {data.noteImages.map((filename, idx) => (
-                      <Pressable
-                        key={`${data.id}-thumb-${idx}`}
-                        testID={`expense-item-image-${idx}`}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          onOpenImage(getNoteImageUri(filename));
-                        }}
-                        style={({ pressed }) => ({
-                          width: 58,
-                          height: 58,
+                  {linkedWallets.map((w) => {
+                    const hasSnapshot =
+                      w.previousBalance !== undefined &&
+                      w.nextBalance !== undefined;
+                    return (
+                      <Surface
+                        key={`wallet-${w.walletId}`}
+                        testID={`expense-item-wallet-chip-${w.walletId}`}
+                        elevation={0}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: 6,
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
                           borderRadius: 8,
-                          overflow: "hidden",
                           borderWidth: 1,
                           borderColor: theme.colors.outlineVariant,
-                          opacity: pressed ? 0.75 : 1,
-                        })}
+                          backgroundColor: theme.colors.surfaceVariant,
+                          maxWidth: "100%",
+                        }}
                       >
-                        <Image
-                          source={{ uri: getNoteImageUri(filename) }}
-                          style={{ width: "100%", height: "100%" }}
-                          contentFit="cover"
+                        <Icon
+                          source="wallet-outline"
+                          size={14}
+                          color={theme.colors.primary}
                         />
-                      </Pressable>
-                    ))}
-                  </ScrollView>
-                ) : null}
-                {locationCoords ? (
-                  <View style={{ marginTop: 10, alignItems: "flex-start" }}>
-                    <Button
-                      testID="expense-item-open-maps-btn"
-                      mode="contained-tonal"
-                      compact
-                      icon="google-maps"
-                      onPress={(e) => {
-                        e?.stopPropagation?.();
-                        openLocationInGoogleMaps(
-                          locationCoords.latitude,
-                          locationCoords.longitude,
-                        );
+                        <Text
+                          variant="labelMedium"
+                          style={{ fontWeight: "700" }}
+                        >
+                          {linkedWallets.length > 1
+                            ? `${w.name} (₹${indianNumberFormatter.format(w.amount)})`
+                            : w.name}
+                        </Text>
+                        {hasSnapshot ? (
+                          <Text
+                            testID={`expense-item-wallet-balance-${w.walletId}`}
+                            variant="labelSmall"
+                            style={{
+                              color: theme.colors.onSurfaceVariant,
+                              fontVariant: ["tabular-nums"],
+                            }}
+                          >
+                            ₹{indianNumberFormatter.format(w.previousBalance!)}{" "}
+                            → ₹{indianNumberFormatter.format(w.nextBalance!)}
+                          </Text>
+                        ) : null}
+                      </Surface>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              <View
+                style={{
+                  borderRadius: 10,
+                  backgroundColor: theme.colors.elevation.level1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 6,
+                  marginBottom: data.note || locationCoords ? 8 : 0,
+                }}
+              >
+                {data.amount.map((am, index) => (
+                  <View
+                    key={`${index}-${am.title}`}
+                    style={{
+                      flexDirection: "row",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      paddingVertical: 5,
+                      borderBottomWidth:
+                        index < data.amount.length - 1 ? 1 : 0,
+                      borderBottomColor: theme.colors.outlineVariant,
+                      gap: 12,
+                    }}
+                  >
+                    <Text
+                      variant="bodySmall"
+                      style={{ flex: 1, color: theme.colors.onSurface }}
+                    >
+                      {am.title}
+                    </Text>
+                    <Text
+                      variant="bodySmall"
+                      style={{
+                        fontWeight: "600",
+                        fontVariant: ["tabular-nums"],
                       }}
                     >
-                      Open in Google Maps
-                    </Button>
+                      ₹{indianNumberFormatter.format(am.amount)}
+                    </Text>
                   </View>
-                ) : null}
-              </Animated.View>
-            ) : null}
-          </View>
-        </Card.Content>
+                ))}
+              </View>
+
+              {data.note ? (
+                <Text
+                  variant="bodySmall"
+                  style={{
+                    color: theme.colors.onSurfaceVariant,
+                    marginTop: 2,
+                  }}
+                >
+                  {data.note}
+                </Text>
+              ) : null}
+
+              {data.noteImages && data.noteImages.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8, marginTop: 8 }}
+                >
+                  {data.noteImages.map((filename, idx) => (
+                    <Pressable
+                      key={`${data.id}-thumb-${idx}`}
+                      testID={`expense-item-image-${idx}`}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onOpenImage(getNoteImageUri(filename));
+                      }}
+                      style={({ pressed }) => ({
+                        width: 58,
+                        height: 58,
+                        borderRadius: 8,
+                        overflow: "hidden",
+                        borderWidth: 1,
+                        borderColor: theme.colors.outlineVariant,
+                        opacity: pressed ? 0.75 : 1,
+                      })}
+                    >
+                      <Image
+                        source={{ uri: getNoteImageUri(filename) }}
+                        style={{ width: "100%", height: "100%" }}
+                        contentFit="cover"
+                      />
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
+
+              {locationCoords ? (
+                <View style={{ marginTop: 10, alignItems: "flex-start" }}>
+                  <Button
+                    testID="expense-item-open-maps-btn"
+                    mode="contained-tonal"
+                    compact
+                    icon="google-maps"
+                    onPress={(e) => {
+                      e?.stopPropagation?.();
+                      openLocationInGoogleMaps(
+                        locationCoords.latitude,
+                        locationCoords.longitude,
+                      );
+                    }}
+                  >
+                    Open in Google Maps
+                  </Button>
+                </View>
+              ) : null}
+            </Animated.View>
+          ) : null}
+        </View>
       </AnimatedCard>
     </View>
   );
