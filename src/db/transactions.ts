@@ -689,7 +689,10 @@ export async function getAllTransactions(): Promise<TransactionType[]> {
 
 export async function insertTransactions(
   transactions: Array<CreateTransactionInput & { id?: number }>,
-): Promise<void> {
+): Promise<{ insertedCount: number; failedCount: number }> {
+  let insertedCount = 0;
+  let failedCount = 0;
+
   for (const transaction of transactions) {
     try {
       const { id, ...txData } = transaction;
@@ -700,10 +703,14 @@ export async function insertTransactions(
           createdAt: txData.createdAt ? new Date(txData.createdAt) : new Date(),
           updatedAt: txData.updatedAt ? new Date(txData.updatedAt) : new Date(),
         });
-    } catch {
-      // Continue importing remaining transactions
+      insertedCount += 1;
+    } catch (err) {
+      failedCount += 1;
+      console.error("Failed to insert imported transaction:", err);
     }
   }
+
+  return { insertedCount, failedCount };
 }
 
 export async function getDistinctToFromList(): Promise<
