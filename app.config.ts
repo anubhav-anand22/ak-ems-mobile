@@ -3,6 +3,7 @@ import { version } from "./package.json";
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const isDev = process.env.APP_ENV === "development";
+  const appSplashScreenBackgroundColor = "#161422";
 
   const androidPackage = isDev
     ? "com.ak22git7488.akemsmobile.dev"
@@ -98,9 +99,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       [
         "expo-splash-screen",
         {
-          backgroundColor: "#208AEF",
+          backgroundColor: appSplashScreenBackgroundColor,
           image: "./assets/images/splash-icon.png",
-          imageWidth: 76,
+          imageWidth: 200,
         },
       ],
 
