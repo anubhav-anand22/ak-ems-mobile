@@ -340,9 +340,39 @@ const SettingsScreen = () => {
               onPress={async () => {
                 try {
                   setImportLoading(true);
-                  await importData();
-                } catch (e) {
+                  const res = await importData();
+                  if (res.canceled) return;
+                  if (res.success) {
+                    const parts: string[] = [];
+                    if (res.importedCount > 0) {
+                      parts.push(
+                        `Imported ${res.importedCount} transaction${res.importedCount === 1 ? "" : "s"}`,
+                      );
+                    }
+                    if (res.settingsImported) {
+                      parts.push("settings restored");
+                    }
+                    if (res.failedCount > 0) {
+                      parts.push(`${res.failedCount} skipped`);
+                    }
+                    setSnackbar({
+                      message: parts.join(" · ") || "Import complete",
+                      type: "info",
+                    });
+                  } else {
+                    setSnackbar({
+                      message: res.error || "Failed to import JSON file",
+                      type: "error",
+                      action: "dismiss",
+                    });
+                  }
+                } catch (e: any) {
                   log.error(e);
+                  setSnackbar({
+                    message: e?.message || "Failed to import JSON file",
+                    type: "error",
+                    action: "dismiss",
+                  });
                 } finally {
                   setImportLoading(false);
                 }
