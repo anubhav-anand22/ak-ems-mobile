@@ -14,6 +14,21 @@ export type WalletAllocation = {
   nextBalance?: number;
 };
 
+export type CreditPaymentType = "full" | "partial" | "reset";
+
+export type CreditPaymentEntry = {
+  id: string;
+  amount: number;
+  previousPayment: number;
+  newPayment: number;
+  type: CreditPaymentType;
+  walletId?: number | null;
+  walletPreviousBalance?: number;
+  walletNextBalance?: number;
+  note?: string | null;
+  createdAt: string;
+};
+
 export const dbWallet = sqliteTable("wallets", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -59,6 +74,9 @@ export const dbTransaction = sqliteTable("transactions", {
     .default(sql`(unixepoch())`)
     .notNull(),
   creditPayment: integer("creditPayment"),
+  creditPayments: text("credit_payments", { mode: "json" }).$type<
+    CreditPaymentEntry[]
+  >(),
 });
 
 export type TransactionType = typeof dbTransaction.$inferSelect;
