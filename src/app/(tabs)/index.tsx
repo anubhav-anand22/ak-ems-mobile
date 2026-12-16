@@ -24,7 +24,10 @@ import { log } from "@/lib/log";
 import { indianNumberFormatter } from "@/lib/numFormator";
 import { extractCoordinates, openLocationInGoogleMaps } from "@/lib/locationUtils";
 import { getTransactionLinkedWallets } from "@/lib/walletUtils";
-import { getHiddenHomeWalletIds } from "@/lib/walletStorage";
+import {
+  getDefaultWalletId,
+  getHiddenHomeWalletIds,
+} from "@/lib/walletStorage";
 import {
   buildHomeFeedRows,
   computeHomeFeedSummary,
@@ -61,14 +64,18 @@ import {
   Card,
   Chip,
   DataTable,
+  Dialog,
   Divider,
   FAB,
   Icon,
   IconButton,
   Menu,
+  Portal,
+  RadioButton,
   SegmentedButtons,
   Surface,
   Text,
+  TextInput,
   useTheme,
 } from "react-native-paper";
 import Animated, {
@@ -128,6 +135,16 @@ export default function HomeScreen() {
   const [transactions, setTransactions] = useState<TransactionType[]>([]);
   const [wallets, setWallets] = useState<WalletType[]>([]);
   const [hiddenHomeWalletIds, setHiddenHomeWalletIds] = useState<number[]>([]);
+  const [defaultWalletId, setDefaultWalletIdState] = useState<number | null>(
+    null,
+  );
+  const [creditWalletPrompt, setCreditWalletPrompt] = useState<{
+    txId: number;
+    mode: "full" | "partial";
+    amount: number;
+    selectedWalletId: number | null;
+    note: string;
+  } | null>(null);
   const [fullScreenImageUri, setFullScreenImageUri] = useState<string | null>(
     null,
   );
@@ -259,7 +276,91 @@ export default function HomeScreen() {
       loadTransactions({});
       getWallets().then(setWallets).catch(log.error);
       getHiddenHomeWalletIds().then(setHiddenHomeWalletIds).catch(log.error);
+      getDefaultWalletId().then(setDefaultWalletIdState).catch(log.error);
     }, []),
+  );
+
+  const resolveInitialRepaymentWalletId = useCallback(
+    (item: TransactionType): number | null => {
+      if (wallets.length === 0) return null;
+      if (wallets.length === 1) return wallets[0].id;
+      const linkedId = item.walletAllocations?.[0]?.walletId;
+      if (linkedId && wallets.some((w) => w.id === linkedId)) {
+        return linkedId;
+      }
+      if (
+        defaultWalletId &&
+        wallets.some((w) => w.id === defaultWalletId)
+      ) {
+        return defaultWalletId;
+      }
+      return wallets[0].id;
+    },
+    [wallets, defaultWalletId],
+  );
+
+  const executeCreditPayment = useCallback(
+    async (
+      txId: number,
+      mode: "full" | "partial",
+      amount: number,
+      walletId: number | null,
+      note?: string,
+    ) => {
+      const itemIndex = transactions.findIndex((e) => e.id === txId);
+      if (itemIndex === -1) return;
+      const item = transactions[itemIndex];
+      const totalAmount = getTotalAmount(item);
+
+      try {
+        let updatedTx: TransactionType | undefined;
+        let nextCreditPayment = amount;
+        if (mode === "full") {
+          updatedTx = await updateCreditPayment(txId, amount, {
+            walletId,
+            note,
+          });
+        } else {
+          const { newPayment, updatedTransaction } = await addCreditPayment(
+            txId,
+            amount,
+            {
+              walletId,
+              note,
+            },
+          );
+          nextCreditPayment = newPayment;
+          updatedTx = updatedTransaction;
+        }
+
+        setTransactions((prev) =>
+          prev.map((t) =>
+            t.id === txId
+              ? updatedTx ?? { ...t, creditPayment: nextCreditPayment }
+              : t,
+          ),
+        );
+        if (walletId) {
+          getWallets().then(setWallets).catch(log.error);
+        }
+        if (item.toFromPhoneNumber && nextCreditPayment > 0) {
+          sendSMSMsg.sendCreditPaymentsSMS({
+            totalAmo: totalAmount,
+            amountPayedYet: nextCreditPayment,
+            fromName: item.toFrom,
+            fromPhoneNumber: item.toFromPhoneNumber,
+          });
+        }
+        updateWidget(true);
+      } catch (err: any) {
+        setSnackbar({
+          message: err?.message || "Failed to record credit payment",
+          type: "error",
+          action: "dismiss",
+        });
+      }
+    },
+    [transactions, setSnackbar],
   );
 
   const walletNameMap = useMemo(
@@ -767,124 +868,133 @@ export default function HomeScreen() {
           }
           leadingIcon={menuPos?.isCredit ? "bank" : "credit-card"}
         />
-        <Menu.Item
-          testID="menu-item-full-credit"
-          onPress={() => {
-            const id = menuPos?.itemId;
-            setMenuPos(null);
-            addConfirm({
-              id: getRandomStr(),
-              title: "Full payment?",
-              onConfirm: () => {
-                if (id) {
-                  const itemIndex = transactions.findIndex((e) => e.id === id);
-                  if (itemIndex !== -1) {
-                    const item = transactions[itemIndex];
+        {menuPos?.isCredit ? (
+          <>
+            <Menu.Item
+              testID="menu-item-full-credit"
+              onPress={() => {
+                const id = menuPos?.itemId;
+                setMenuPos(null);
+                addConfirm({
+                  id: getRandomStr(),
+                  title: "Full payment?",
+                  onConfirm: () => {
+                    if (!id) return;
+                    const item = transactions.find((e) => e.id === id);
+                    if (!item) return;
                     const totalAmount = getTotalAmount(item);
-                    updateCreditPayment(id, totalAmount).then(() => {
-                      setTransactions((prev) => [
-                        ...prev.slice(0, itemIndex),
-                        { ...item, creditPayment: totalAmount },
-                        ...prev.slice(itemIndex + 1),
-                      ]);
-                    });
-                    if (item.toFromPhoneNumber)
-                      sendSMSMsg.sendCreditPaymentsSMS({
-                        totalAmo: totalAmount,
-                        amountPayedYet: totalAmount,
-                        fromName: item.toFrom,
-                        fromPhoneNumber: item.toFromPhoneNumber,
+                    const initialWalletId =
+                      resolveInitialRepaymentWalletId(item);
+                    if (wallets.length > 0) {
+                      setCreditWalletPrompt({
+                        txId: id,
+                        mode: "full",
+                        amount: totalAmount,
+                        selectedWalletId: initialWalletId,
+                        note: "",
                       });
-                    updateWidget(true);
-                  }
-                }
-              },
-              confirmTxt: "Pay",
-            });
-          }}
-          title="Full credit payment"
-          leadingIcon={"credit-card-check-outline"}
-        />
-        <Menu.Item
-          testID="menu-item-partial-credit"
-          onPress={() => {
-            const id = menuPos?.itemId;
-            const itemIndex = transactions.findIndex((t) => t.id === id);
-            const item = transactions[itemIndex];
-            const totalAmount = getTotalAmount(item);
-            const totalPayableAmount = totalAmount - (item.creditPayment ?? 0);
-            setMenuPos(null);
-            addConfirm({
-              id: getRandomStr(),
-              title: "Partial payment?",
-              inputBox: {
-                label: "Amount",
-                keyboardType: "numeric",
-                acceptOnValidOnly: true,
-                validateFn: (txt) => {
-                  const num = Number(txt);
-                  if (Number.isNaN(num)) {
-                    return { isValid: false, errMsg: "Invalid amount" };
-                  } else if (num > totalPayableAmount) {
-                    return {
-                      isValid: false,
-                      errMsg: "Amount exceeds total payable",
-                    };
-                  }
-                  return { isValid: true };
-                },
-                inpControllFn: (txt) => txt.replace(/[^0-9.]/g, ""),
-                async onConfirm(txt) {
-                  const amount = Number(txt);
-                  if (Number.isNaN(amount) || !id) return;
-                  if (amount > totalPayableAmount)
-                    return setSnackbar({
-                      message: "Amount exceeds total payable",
-                      type: "error",
-                    });
+                    } else {
+                      void executeCreditPayment(id, "full", totalAmount, null);
+                    }
+                  },
+                  confirmTxt: "Pay",
+                });
+              }}
+              title="Full credit payment"
+              leadingIcon={"credit-card-check-outline"}
+            />
+            <Menu.Item
+              testID="menu-item-partial-credit"
+              onPress={() => {
+                const id = menuPos?.itemId;
+                const item = transactions.find((t) => t.id === id);
+                if (!item) return;
+                const totalAmount = getTotalAmount(item);
+                const totalPayableAmount =
+                  totalAmount - (item.creditPayment ?? 0);
+                setMenuPos(null);
+                addConfirm({
+                  id: getRandomStr(),
+                  title: "Partial payment?",
+                  inputBox: {
+                    label: "Amount",
+                    keyboardType: "numeric",
+                    acceptOnValidOnly: true,
+                    validateFn: (txt) => {
+                      const num = Number(txt);
+                      if (Number.isNaN(num)) {
+                        return { isValid: false, errMsg: "Invalid amount" };
+                      } else if (num > totalPayableAmount) {
+                        return {
+                          isValid: false,
+                          errMsg: "Amount exceeds total payable",
+                        };
+                      }
+                      return { isValid: true };
+                    },
+                    inpControllFn: (txt) => txt.replace(/[^0-9.]/g, ""),
+                    async onConfirm(txt) {
+                      const amount = Number(txt);
+                      if (Number.isNaN(amount) || !id) return;
+                      if (amount > totalPayableAmount)
+                        return setSnackbar({
+                          message: "Amount exceeds total payable",
+                          type: "error",
+                        });
 
-                  const { newPayment } = await addCreditPayment(id, amount);
-                  setTransactions((prev) => [
-                    ...prev.slice(0, itemIndex),
-                    { ...item, creditPayment: newPayment },
-                    ...prev.slice(itemIndex + 1),
-                  ]);
-                  updateWidget(true);
-                  if (item.toFromPhoneNumber)
-                    sendSMSMsg.sendCreditPaymentsSMS({
-                      totalAmo: totalAmount,
-                      amountPayedYet: newPayment,
-                      fromName: item.toFrom,
-                      fromPhoneNumber: item.toFromPhoneNumber,
+                      const initialWalletId =
+                        resolveInitialRepaymentWalletId(item);
+                      if (wallets.length > 0) {
+                        setCreditWalletPrompt({
+                          txId: id,
+                          mode: "partial",
+                          amount,
+                          selectedWalletId: initialWalletId,
+                          note: "",
+                        });
+                      } else {
+                        await executeCreditPayment(
+                          id,
+                          "partial",
+                          amount,
+                          null,
+                        );
+                      }
+                    },
+                  },
+                  confirmTxt: "Pay",
+                });
+              }}
+              title="Partial credit payment"
+              leadingIcon={"credit-card-check-outline"}
+            />
+            {__DEV__ ? (
+              <Menu.Item
+                onPress={() => {
+                  const id = menuPos?.itemId;
+                  setMenuPos(null);
+                  if (!id) return;
+                  const item = transactions.find((e) => e.id === id);
+                  if (!item) return;
+                  const initialWalletId =
+                    resolveInitialRepaymentWalletId(item);
+                  if (wallets.length > 0 && (item.creditPayment ?? 0) > 0) {
+                    setCreditWalletPrompt({
+                      txId: id,
+                      mode: "full",
+                      amount: 0,
+                      selectedWalletId: initialWalletId,
+                      note: "",
                     });
-                },
-              },
-              confirmTxt: "Pay",
-            });
-          }}
-          title="Partial credit payment"
-          leadingIcon={"credit-card-check-outline"}
-        />
-        {__DEV__ ? (
-          <Menu.Item
-            onPress={() => {
-              const id = menuPos?.itemId;
-              setMenuPos(null);
-              if (!id) return;
-              const itemIndex = transactions.findIndex((e) => e.id === id);
-              if (itemIndex === -1) return;
-              const item = transactions[itemIndex];
-              updateCreditPayment(id, 0).then(() => {
-                setTransactions((prev) => [
-                  ...prev.slice(0, itemIndex),
-                  { ...item, creditPayment: 0 },
-                  ...prev.slice(itemIndex + 1),
-                ]);
-              });
-            }}
-            title="Set credit payment to 0"
-            leadingIcon={"credit-card-check-outline"}
-          />
+                  } else {
+                    void executeCreditPayment(id, "full", 0, initialWalletId);
+                  }
+                }}
+                title="Set credit payment to 0"
+                leadingIcon={"credit-card-check-outline"}
+              />
+            ) : null}
+          </>
         ) : null}
       </Menu>
 
@@ -1294,6 +1404,97 @@ export default function HomeScreen() {
         scope="selected"
         title={`Export Selected (${selected.size})`}
       />
+
+      <Portal>
+        <Dialog
+          visible={creditWalletPrompt !== null}
+          onDismiss={() => setCreditWalletPrompt(null)}
+        >
+          <Dialog.Title>
+            {wallets.length > 2
+              ? "Select Wallet & Note"
+              : "Payment Details"}
+          </Dialog.Title>
+          <Dialog.Content style={{ gap: 12 }}>
+            {wallets.length > 2 ? (
+              <RadioButton.Group
+                value={
+                  creditWalletPrompt?.selectedWalletId !== null &&
+                  creditWalletPrompt?.selectedWalletId !== undefined
+                    ? String(creditWalletPrompt.selectedWalletId)
+                    : "none"
+                }
+                onValueChange={(val) =>
+                  setCreditWalletPrompt((prev) =>
+                    prev
+                      ? {
+                          ...prev,
+                          selectedWalletId:
+                            val === "none" ? null : Number(val),
+                        }
+                      : null,
+                  )
+                }
+              >
+                {wallets.map((w) => (
+                  <RadioButton.Item
+                    key={w.id}
+                    label={`${w.name} (₹${indianNumberFormatter.format(w.currentBalance)})`}
+                    value={String(w.id)}
+                  />
+                ))}
+                <RadioButton.Item
+                  label="None (don't update wallet)"
+                  value="none"
+                />
+              </RadioButton.Group>
+            ) : creditWalletPrompt?.selectedWalletId ? (
+              <Text
+                variant="bodySmall"
+                style={{ color: theme.colors.onSurfaceVariant }}
+              >
+                Wallet:{" "}
+                {walletNameMap.get(creditWalletPrompt.selectedWalletId) ??
+                  "Selected Wallet"}
+              </Text>
+            ) : null}
+
+            <TextInput
+              testID="credit-payment-note-input"
+              mode="outlined"
+              label="Note (optional)"
+              placeholder="e.g. Paid via UPI"
+              value={creditWalletPrompt?.note ?? ""}
+              onChangeText={(txt) =>
+                setCreditWalletPrompt((prev) =>
+                  prev ? { ...prev, note: txt } : null,
+                )
+              }
+            />
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setCreditWalletPrompt(null)}>Cancel</Button>
+            <Button
+              mode="contained"
+              onPress={() => {
+                if (!creditWalletPrompt) return;
+                const { txId, mode, amount, selectedWalletId, note } =
+                  creditWalletPrompt;
+                setCreditWalletPrompt(null);
+                void executeCreditPayment(
+                  txId,
+                  mode,
+                  amount,
+                  selectedWalletId,
+                  note,
+                );
+              }}
+            >
+              Confirm
+            </Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </>
   );
 }
@@ -1792,6 +1993,132 @@ const ExpenseItem = ({
                   </View>
                 ))}
               </View>
+
+              {isCredit &&
+              Array.isArray(data.creditPayments) &&
+              data.creditPayments.length > 0 ? (
+                <View
+                  testID={`expense-item-credit-history-${data.id}`}
+                  style={{
+                    borderRadius: 10,
+                    backgroundColor: theme.colors.elevation.level1,
+                    paddingHorizontal: 10,
+                    paddingVertical: 8,
+                    marginTop: 8,
+                    marginBottom: data.note || locationCoords ? 8 : 0,
+                    gap: 6,
+                  }}
+                >
+                  <Text
+                    variant="labelSmall"
+                    style={{
+                      color: theme.colors.onSurfaceVariant,
+                      fontWeight: "700",
+                    }}
+                  >
+                    Payment History ({data.creditPayments.length})
+                  </Text>
+                  {data.creditPayments.map((entry, idx) => {
+                    const typeLabel =
+                      entry.type === "reset"
+                        ? "Reset to 0"
+                        : entry.type === "full"
+                          ? "Full payment"
+                          : "Partial payment";
+                    const amountPrefix = entry.amount >= 0 ? "+" : "−";
+                    const walletLabel = entry.walletId
+                      ? walletNameMap.get(entry.walletId) ||
+                        `Wallet #${entry.walletId}`
+                      : null;
+                    const hasWalletSnap =
+                      entry.walletPreviousBalance !== undefined &&
+                      entry.walletNextBalance !== undefined;
+                    return (
+                      <View
+                        key={entry.id || `${data.id}-cp-${idx}`}
+                        style={{
+                          paddingTop: idx > 0 ? 6 : 0,
+                          borderTopWidth: idx > 0 ? 1 : 0,
+                          borderTopColor: theme.colors.outlineVariant,
+                          gap: 2,
+                        }}
+                      >
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: 8,
+                          }}
+                        >
+                          <Text
+                            variant="bodySmall"
+                            style={{ fontWeight: "600" }}
+                          >
+                            {typeLabel}
+                          </Text>
+                          <Text
+                            variant="bodySmall"
+                            style={{
+                              fontWeight: "700",
+                              fontVariant: ["tabular-nums"],
+                              color:
+                                entry.type === "reset"
+                                  ? theme.colors.customError
+                                  : theme.colors.customSuccess,
+                            }}
+                          >
+                            {amountPrefix}₹
+                            {indianNumberFormatter.format(
+                              Math.abs(entry.amount),
+                            )}
+                          </Text>
+                        </View>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            flexWrap: "wrap",
+                            alignItems: "center",
+                            gap: 6,
+                          }}
+                        >
+                          <Text
+                            variant="labelSmall"
+                            style={{ color: theme.colors.onSurfaceVariant }}
+                          >
+                            {formatSmartDate(new Date(entry.createdAt))}
+                          </Text>
+                          {walletLabel ? (
+                            <Text
+                              variant="labelSmall"
+                              style={{
+                                color: theme.colors.onSurfaceVariant,
+                                fontVariant: ["tabular-nums"],
+                              }}
+                            >
+                              · {walletLabel}
+                              {hasWalletSnap
+                                ? ` (₹${indianNumberFormatter.format(entry.walletPreviousBalance!)} → ₹${indianNumberFormatter.format(entry.walletNextBalance!)})`
+                                : ""}
+                            </Text>
+                          ) : null}
+                        </View>
+                        {entry.note ? (
+                          <Text
+                            variant="labelSmall"
+                            style={{
+                              color: theme.colors.onSurface,
+                              fontStyle: "italic",
+                            }}
+                          >
+                            Note: {entry.note}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
 
               {data.note ? (
                 <Text
