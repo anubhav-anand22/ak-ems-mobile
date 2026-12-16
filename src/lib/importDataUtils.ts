@@ -88,6 +88,10 @@ function normalizeTransaction(
     interestTime: Number(raw.interestTime) || 0,
     compoundingFrequency: (raw.compoundingFrequency as any) ?? "Yearly",
     creditPayment: Number(raw.creditPayment) || 0,
+    creditPayments: parseJsonField<any>(
+      raw.creditPayments ?? raw.credit_payments,
+      null,
+    ),
     location: parseJsonField<any>(raw.location, null),
     walletAllocations: parseJsonField<any>(
       raw.walletAllocations ?? raw.wallet_allocations,
