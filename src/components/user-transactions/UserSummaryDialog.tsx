@@ -77,15 +77,24 @@ export function UserSummaryDialog({
     return transactions;
   };
 
+  const remainingCreditTotal =
+    stats.remainingToReceive + stats.remainingToPay;
+  const hasCreditPaid =
+    stats.totalCredit > 0 && remainingCreditTotal < stats.totalCredit;
+
   const creditBreakdownParts: string[] = [];
   if (stats.creditLendTotal > 0) {
     creditBreakdownParts.push(
-      `Lent ₹${indianNumberFormatter.format(stats.creditLendTotal)}`,
+      stats.remainingToReceive < stats.creditLendTotal
+        ? `Lent ₹${indianNumberFormatter.format(stats.remainingToReceive)} (₹${indianNumberFormatter.format(stats.creditLendTotal)})`
+        : `Lent ₹${indianNumberFormatter.format(stats.creditLendTotal)}`,
     );
   }
   if (stats.creditBorrowTotal > 0) {
     creditBreakdownParts.push(
-      `Borrow ₹${indianNumberFormatter.format(stats.creditBorrowTotal)}`,
+      stats.remainingToPay < stats.creditBorrowTotal
+        ? `Borrow ₹${indianNumberFormatter.format(stats.remainingToPay)} (₹${indianNumberFormatter.format(stats.creditBorrowTotal)})`
+        : `Borrow ₹${indianNumberFormatter.format(stats.creditBorrowTotal)}`,
     );
   }
 
@@ -203,9 +212,22 @@ export function UserSummaryDialog({
                     color: theme.colors.customSuccess,
                     fontWeight: "700",
                     marginTop: 2,
+                    fontVariant: ["tabular-nums"],
                   }}
                 >
-                  ₹{indianNumberFormatter.format(stats.totalCredit)}
+                  ₹{indianNumberFormatter.format(remainingCreditTotal)}
+                  {hasCreditPaid ? (
+                    <Text
+                      variant="bodySmall"
+                      style={{
+                        color: theme.colors.onSurfaceVariant,
+                        fontWeight: "500",
+                      }}
+                    >
+                      {" "}
+                      (₹{indianNumberFormatter.format(stats.totalCredit)})
+                    </Text>
+                  ) : null}
                 </Text>
                 {creditBreakdownParts.length > 0 ? (
                   <Text
@@ -371,6 +393,13 @@ export function UserSummaryDialog({
                   renderItem={({ item, index }) => {
                     const totalAmount = getTotalAmount(item);
                     const isCredit = item.expenseType === "Credit";
+                    const paidAmount = isCredit
+                      ? Math.max(0, Number(item.creditPayment) || 0)
+                      : 0;
+                    const displayAmount = isCredit
+                      ? Math.max(0, totalAmount - paidAmount)
+                      : totalAmount;
+                    const showOriginalMuted = isCredit && paidAmount > 0;
                     const typeColor = isCredit
                       ? theme.colors.customSuccess
                       : item.subExpenseType === "Receive"
@@ -429,9 +458,22 @@ export function UserSummaryDialog({
                               style={{
                                 color: typeColor,
                                 fontWeight: "700",
+                                fontVariant: ["tabular-nums"],
                               }}
                             >
-                              ₹{indianNumberFormatter.format(totalAmount)}
+                              ₹{indianNumberFormatter.format(displayAmount)}
+                              {showOriginalMuted ? (
+                                <Text
+                                  variant="bodySmall"
+                                  style={{
+                                    color: theme.colors.onSurfaceVariant,
+                                    fontWeight: "500",
+                                  }}
+                                >
+                                  {" "}
+                                  (₹{indianNumberFormatter.format(totalAmount)})
+                                </Text>
+                              ) : null}
                             </Text>
                             <Icon
                               source="chevron-right"
