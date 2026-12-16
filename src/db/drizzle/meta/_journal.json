@@ -71,6 +71,13 @@
       "when": 1795809000000,
       "tag": "0009_money_splits",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797396917982,
+      "tag": "0010_moaning_spacker_dave",
+      "breakpoints": true
     }
   ]
 }
