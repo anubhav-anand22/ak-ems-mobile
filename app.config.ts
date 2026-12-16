@@ -136,7 +136,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
               resizeMode: "horizontal|vertical",
               description:
                 "Expense Transactions List for tracking your expenses",
-              previewImage: "./assets/hello.png",
+              previewImage: "./assets/expense.png",
               updatePeriodMillis: 1800000,
             },
             {
@@ -149,7 +149,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
               resizeMode: "horizontal|vertical",
               description:
                 "Expense Shopping List for tracking your shopping expenses",
-              previewImage: "./assets/hello.png",
+              previewImage: "./assets/shoping_list.png",
               updatePeriodMillis: 1800000,
             },
           ],
