@@ -75,6 +75,7 @@ const initTestDb = () => {
     "0007_dizzy_living_mummy.sql",
     "0008_yellow_blur.sql",
     "0009_money_splits.sql",
+    "0010_moaning_spacker_dave.sql",
   ];
 
   for (const file of files) {
@@ -234,6 +235,64 @@ test("Data Access Layer (DAL) - Transactions", async (t) => {
     assert.strictEqual(converted?.expenseType, "Simple Expense");
     assert.strictEqual(converted?.subExpenseType, "Send");
     assert.strictEqual(converted?.creditPayment, null);
+  });
+
+  await t.test("credit repayments reflect on selected wallet for Lend and Borrow", async () => {
+    const wallet = await createWallet({ name: "RepayWallet", currentBalance: 1000 });
+
+    const lendTx = await createTransaction({
+      expenseType: "Credit",
+      subExpenseType: "Lend",
+      amount: [{ amount: 500 }],
+      toFrom: "Friend",
+      walletAllocations: [{ walletId: wallet.id, amount: 500 }],
+    });
+    assert.strictEqual((await getWalletById(wallet.id))?.currentBalance, 500);
+
+    // Partial repayment of Lend (+200 to wallet) with note
+    const partialRes = await addCreditPayment(lendTx.id, 200, {
+      walletId: wallet.id,
+      note: "Paid via UPI",
+    });
+    assert.strictEqual((await getWalletById(wallet.id))?.currentBalance, 700);
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.length, 1);
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.[0].type, "partial");
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.[0].amount, 200);
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.[0].walletId, wallet.id);
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.[0].walletPreviousBalance, 500);
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.[0].walletNextBalance, 700);
+    assert.strictEqual(partialRes.updatedTransaction?.creditPayments?.[0].note, "Paid via UPI");
+
+    // Resetting credit payment to 0 reverts the +200 (-200 from wallet) and logs reset entry
+    const resetRes = await updateCreditPayment(lendTx.id, 0, {
+      walletId: wallet.id,
+      note: "Mistake reset",
+    });
+    assert.strictEqual((await getWalletById(wallet.id))?.currentBalance, 500);
+    assert.strictEqual(resetRes?.creditPayments?.length, 2);
+    assert.strictEqual(resetRes?.creditPayments?.[1].type, "reset");
+    assert.strictEqual(resetRes?.creditPayments?.[1].amount, -200);
+    assert.strictEqual(resetRes?.creditPayments?.[1].note, "Mistake reset");
+
+    const borrowTx = await createTransaction({
+      expenseType: "Credit",
+      subExpenseType: "Borrow",
+      amount: [{ amount: 400 }],
+      toFrom: "Lender",
+      walletAllocations: [{ walletId: wallet.id, amount: 400 }],
+    });
+    assert.strictEqual((await getWalletById(wallet.id))?.currentBalance, 900);
+
+    // Full repayment of Borrow (-400 from wallet)
+    const fullBorrowRes = await updateCreditPayment(borrowTx.id, 400, {
+      walletId: wallet.id,
+      note: "Settled in cash",
+    });
+    assert.strictEqual((await getWalletById(wallet.id))?.currentBalance, 500);
+    assert.strictEqual(fullBorrowRes?.creditPayments?.length, 1);
+    assert.strictEqual(fullBorrowRes?.creditPayments?.[0].type, "full");
+    assert.strictEqual(fullBorrowRes?.creditPayments?.[0].amount, 400);
+    assert.strictEqual(fullBorrowRes?.creditPayments?.[0].note, "Settled in cash");
   });
 
   await t.test("distinct toFrom, recent users, and user summary stats", async () => {
