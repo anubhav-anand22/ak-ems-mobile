@@ -14,6 +14,8 @@ import {
 } from "drizzle-orm";
 import { getDb, runInDbTransaction } from "./client";
 import {
+  CreditPaymentEntry,
+  CreditPaymentType,
   dbTransaction,
   dbWallet,
   TransactionType,
@@ -63,6 +65,7 @@ export type CreateTransactionInput = {
   location?: LocationObj | null;
   walletAllocations?: WalletAllocation[] | null;
   creditPayment?: number | null;
+  creditPayments?: CreditPaymentEntry[] | null;
   createdAt?: Date;
   updatedAt?: Date;
 };
@@ -619,6 +622,7 @@ export async function convertTransactionType(
       .set({
         updatedAt: new Date(),
         creditPayment: null,
+        creditPayments: null,
         expenseType: "Simple Expense",
         subExpenseType: tx.subExpenseType === "Borrow" ? "Receive" : "Send",
         compoundingFrequency: null,
@@ -648,39 +652,159 @@ export async function convertTransactionType(
   }
 }
 
+function createCreditPaymentEntry(params: {
+  amount: number;
+  previousPayment: number;
+  newPayment: number;
+  type: CreditPaymentType;
+  walletId?: number | null;
+  walletSnapshot?: { previousBalance: number; nextBalance: number };
+  note?: string | null;
+  now: Date;
+}): CreditPaymentEntry {
+  const trimmedNote = params.note?.trim();
+  return {
+    id: `${params.now.getTime()}-${Math.random().toString(36).slice(2, 8)}`,
+    amount: params.amount,
+    previousPayment: params.previousPayment,
+    newPayment: params.newPayment,
+    type: params.type,
+    walletId: params.walletId ?? null,
+    walletPreviousBalance: params.walletSnapshot?.previousBalance,
+    walletNextBalance: params.walletSnapshot?.nextBalance,
+    note: trimmedNote ? trimmedNote : null,
+    createdAt: params.now.toISOString(),
+  };
+}
+
 export async function updateCreditPayment(
   id: number,
   creditPayment: number | null,
+  options?: {
+    walletId?: number | null;
+    note?: string | null;
+    paymentType?: CreditPaymentType;
+  },
 ): Promise<TransactionType | undefined> {
-  const [updated] = await getDb()
-    .update(dbTransaction)
-    .set({ creditPayment, updatedAt: new Date() })
-    .where(eq(dbTransaction.id, id))
-    .returning();
-  return updated;
+  return await runInDbTransaction(async (db) => {
+    const [existing] = await db
+      .select()
+      .from(dbTransaction)
+      .where(eq(dbTransaction.id, id))
+      .limit(1);
+    if (!existing) return undefined;
+
+    const now = new Date();
+    const previousPayment = Number(existing.creditPayment) || 0;
+    const nextPayment = Number(creditPayment ?? 0) || 0;
+    const deltaPayment = roundWalletMoney(nextPayment - previousPayment);
+
+    let walletSnapshot:
+      | { previousBalance: number; nextBalance: number }
+      | undefined;
+    if (options?.walletId && deltaPayment !== 0) {
+      const repaymentSign = -getWalletDeltaSign(existing.subExpenseType);
+      const walletDelta = roundWalletMoney(repaymentSign * deltaPayment);
+      const changes = await applyWalletDeltas(
+        db,
+        new Map([[options.walletId, walletDelta]]),
+        now,
+      );
+      walletSnapshot = changes.get(options.walletId);
+    }
+
+    const paymentType: CreditPaymentType =
+      options?.paymentType ?? (nextPayment === 0 ? "reset" : "full");
+
+    const entry = createCreditPaymentEntry({
+      amount: deltaPayment,
+      previousPayment,
+      newPayment: nextPayment,
+      type: paymentType,
+      walletId: options?.walletId,
+      walletSnapshot,
+      note: options?.note,
+      now,
+    });
+
+    const nextHistory = [...(existing.creditPayments ?? []), entry];
+
+    const [updated] = await db
+      .update(dbTransaction)
+      .set({
+        creditPayment,
+        creditPayments: nextHistory,
+        updatedAt: now,
+      })
+      .where(eq(dbTransaction.id, id))
+      .returning();
+    return updated;
+  });
 }
 
 export async function addCreditPayment(
   id: number,
   additionalAmount: number,
+  options?: { walletId?: number | null; note?: string | null },
 ): Promise<{
   previousPayment: number;
   newPayment: number;
   updatedTransaction?: TransactionType;
 }> {
-  const tx = await getTransactionById(id);
-  const previousPayment = tx?.creditPayment ?? 0;
-  const newPayment = previousPayment + additionalAmount;
-  const [updated] = await getDb()
-    .update(dbTransaction)
-    .set({ creditPayment: newPayment, updatedAt: new Date() })
-    .where(eq(dbTransaction.id, id))
-    .returning();
-  return {
-    previousPayment,
-    newPayment,
-    updatedTransaction: updated,
-  };
+  return await runInDbTransaction(async (db) => {
+    const [tx] = await db
+      .select()
+      .from(dbTransaction)
+      .where(eq(dbTransaction.id, id))
+      .limit(1);
+
+    const now = new Date();
+    const previousPayment = Number(tx?.creditPayment) || 0;
+    const delta = roundWalletMoney(additionalAmount);
+    const newPayment = roundWalletMoney(previousPayment + delta);
+
+    let walletSnapshot:
+      | { previousBalance: number; nextBalance: number }
+      | undefined;
+    if (tx && options?.walletId && delta !== 0) {
+      const repaymentSign = -getWalletDeltaSign(tx.subExpenseType);
+      const walletDelta = roundWalletMoney(repaymentSign * delta);
+      const changes = await applyWalletDeltas(
+        db,
+        new Map([[options.walletId, walletDelta]]),
+        now,
+      );
+      walletSnapshot = changes.get(options.walletId);
+    }
+
+    const entry = createCreditPaymentEntry({
+      amount: delta,
+      previousPayment,
+      newPayment,
+      type: "partial",
+      walletId: options?.walletId,
+      walletSnapshot,
+      note: options?.note,
+      now,
+    });
+
+    const nextHistory = [...(tx?.creditPayments ?? []), entry];
+
+    const [updated] = await db
+      .update(dbTransaction)
+      .set({
+        creditPayment: newPayment,
+        creditPayments: nextHistory,
+        updatedAt: now,
+      })
+      .where(eq(dbTransaction.id, id))
+      .returning();
+    return {
+      previousPayment,
+      newPayment,
+      updatedTransaction: updated,
+    };
+  });
 }
 
 export async function getAllTransactions(): Promise<TransactionType[]> {
