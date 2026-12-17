@@ -34,7 +34,16 @@ export function SplitCard({
     : "";
 
   return (
-    <Card testID={`split-card-${split.id}`} style={{ overflow: "hidden" }}>
+    <Card
+      testID={`split-card-${split.id}`}
+      mode="outlined"
+      style={{
+        overflow: "hidden",
+        borderRadius: 18,
+        borderColor: theme.colors.outlineVariant,
+        backgroundColor: theme.colors.surface,
+      }}
+    >
       <Card.Content style={{ gap: 10 }}>
         <View
           style={{
