@@ -1300,7 +1300,7 @@ export default function AddExpense() {
   return (
     <>
       {parserElement}
-      <Appbar.Header elevated>
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }}>
         <Appbar.BackAction onPress={() => goBack()} />
         <Appbar.Content
           title={editData ? "Edit Expense" : "Add Expense"}
@@ -1333,10 +1333,10 @@ export default function AddExpense() {
       >
         {/* Card 1: Transaction Type & Direction */}
         <Card
-          mode="elevated"
-          elevation={1}
+          mode="outlined"
           style={{
-            borderRadius: 16,
+            borderRadius: 18,
+            borderColor: theme.colors.outlineVariant,
             backgroundColor: theme.colors.surface,
           }}
         >
@@ -1443,13 +1443,13 @@ export default function AddExpense() {
               <Surface
                 elevation={0}
                 style={{
-                  padding: 12,
-                  borderRadius: 12,
-                  backgroundColor: theme.colors.surfaceVariant,
+                  padding: 14,
+                  borderRadius: 18,
+                  backgroundColor: theme.colors.primaryContainer,
                   flexDirection: "row",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: 8,
+                  gap: 10,
                 }}
               >
                 <View
@@ -1463,27 +1463,37 @@ export default function AddExpense() {
                   <Icon
                     source="receipt-text-outline"
                     size={24}
-                    color={theme.colors.primary}
+                    color={theme.colors.onPrimaryContainer}
                   />
                   <View style={{ flex: 1 }}>
-                    <Text variant="labelLarge" style={{ fontWeight: "600" }}>
-                      Have a PDF invoice?
+                    <Text
+                      variant="labelLarge"
+                      style={{
+                        fontWeight: "700",
+                        color: theme.colors.onPrimaryContainer,
+                      }}
+                    >
+                      Quick Invoice PDF Scan
                     </Text>
                     <Text
                       variant="bodySmall"
-                      style={{ color: theme.colors.onSurfaceVariant }}
+                      style={{
+                        color: theme.colors.onPrimaryContainer,
+                        opacity: 0.85,
+                      }}
                     >
                       Auto-extract items, prices & vendor
                     </Text>
                   </View>
                 </View>
                 <Button
-                  mode="contained-tonal"
+                  mode="contained"
                   compact
                   icon="file-upload-outline"
                   onPress={() => parseInvoideHandler()}
                   loading={invoiceIsLoading || isPdfParsing}
                   disabled={invoiceIsLoading || isPdfParsing}
+                  style={{ borderRadius: 999 }}
                 >
                   Scan PDF
                 </Button>
