@@ -61,7 +61,16 @@ export function WalletCard({
     hasMax && wallet.currentBalance > (wallet.maxBalance as number);
 
   return (
-    <Card testID={`wallet-card-${wallet.id}`} style={{ overflow: "hidden" }}>
+    <Card
+      testID={`wallet-card-${wallet.id}`}
+      mode="outlined"
+      style={{
+        overflow: "hidden",
+        borderRadius: 18,
+        borderColor: theme.colors.outlineVariant,
+        backgroundColor: theme.colors.surface,
+      }}
+    >
       <View
         style={{
           flexDirection: "row",
@@ -168,8 +177,9 @@ export function WalletCard({
           <Text
             testID={`wallet-card-balance-${wallet.id}`}
             style={{
-              fontSize: 24 * fontScale,
+              fontSize: 24,
               fontWeight: "bold",
+              fontVariant: ["tabular-nums"],
               color: theme.colors.onSurface,
             }}
           >
