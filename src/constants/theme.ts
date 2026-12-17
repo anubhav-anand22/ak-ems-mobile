@@ -1,28 +1,52 @@
 /**
  * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://reactnativeunistyles.vercel.app), etc.
  */
 
 import '@/global.css';
 
-import { Platform } from 'react-native';
+import { ColorSchemeName, Platform } from 'react-native';
+import { APP_THEMES, AppThemeKey } from './paperTheme';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#1F1D2B',
+    background: '#FAF8F5',
+    backgroundElement: '#F2EFE9',
+    backgroundSelected: '#E8E3FA',
+    textSecondary: '#615D73',
+    primary: '#5B4CE2',
+    border: '#E6E0D6',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F5F3FA',
+    background: '#14131A',
+    backgroundElement: '#272433',
+    backgroundSelected: '#342E4F',
+    textSecondary: '#B0ABC4',
+    primary: '#B8AEFF',
+    border: '#343045',
   },
 } as const;
+
+export function getThemeColors(
+  appThemeKey: AppThemeKey,
+  scheme: ColorSchemeName,
+) {
+  const def = APP_THEMES[appThemeKey] ?? APP_THEMES.indigo;
+  const p = scheme === 'dark' ? def.dark : def.light;
+  return {
+    text: p.onSurface,
+    background: p.background,
+    surface: p.surface,
+    backgroundElement: p.surfaceVariant,
+    backgroundSelected: p.primaryContainer,
+    textSecondary: p.onSurfaceVariant,
+    primary: p.primary,
+    onPrimary: p.onPrimary,
+    onPrimaryContainer: p.onPrimaryContainer,
+    border: p.outlineVariant,
+  };
+}
 
 export type ThemeColor = keyof typeof Colors.light & keyof typeof Colors.dark;
 
@@ -55,11 +79,20 @@ export const Spacing = {
   half: 2,
   one: 4,
   two: 8,
+  md: 12,
   three: 16,
   four: 24,
   five: 32,
   six: 64,
 } as const;
 
+export const Radii = {
+  input: 14,
+  card: 18,
+  hero: 20,
+  dialog: 24,
+  pill: 999,
+} as const;
+
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+export const MaxContentWidth = 720;
