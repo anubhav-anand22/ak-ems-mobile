@@ -188,8 +188,9 @@ export function GoalCard({
               <Text
                 testID={`goal-card-current-${goal.id}`}
                 style={{
-                  fontSize: 22 * fontScale,
+                  fontSize: 22,
                   fontWeight: "bold",
+                  fontVariant: ["tabular-nums"],
                   color: achieved
                     ? theme.colors.customSuccess
                     : theme.colors.onSurface,
