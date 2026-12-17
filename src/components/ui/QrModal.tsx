@@ -1,3 +1,4 @@
+import { Radii } from "@/constants/theme";
 import { useGlobalState } from "@/lib/gState";
 import { useState } from "react";
 import { Dimensions, View } from "react-native";
@@ -22,7 +23,14 @@ const QrModal = () => {
 
   return (
     <Portal>
-      <Dialog visible={!!qrCodeData} onDismiss={() => setQrCodeData(null)}>
+      <Dialog
+        visible={!!qrCodeData}
+        onDismiss={() => setQrCodeData(null)}
+        style={{
+          borderRadius: Radii.dialog,
+          backgroundColor: appTheme.colors.surface,
+        }}
+      >
         <Dialog.Title>
           QR Code {qrCodeData?.appVersion ? `v${qrCodeData.appVersion}` : null}
         </Dialog.Title>
@@ -40,13 +48,20 @@ const QrModal = () => {
               dotColor={appTheme.colors.primary}
             />
           )}
-          <Card style={{ flexDirection: "row" }}>
+          <Card
+            mode="outlined"
+            style={{
+              flexDirection: "row",
+              borderRadius: Radii.input,
+              backgroundColor: appTheme.colors.surfaceVariant,
+              borderColor: appTheme.colors.outlineVariant,
+            }}
+          >
             <Card.Content>
-              <Text selectable>{qrCodeData?.url}</Text>
+              <Text selectable style={{ fontVariant: ["tabular-nums"] }}>
+                {qrCodeData?.url}
+              </Text>
             </Card.Content>
-            {/*<Card.Actions>
-              <IconButton icon={"content-copy"} />
-            </Card.Actions>*/}
           </Card>
         </Dialog.Content>
         <Dialog.Actions>
