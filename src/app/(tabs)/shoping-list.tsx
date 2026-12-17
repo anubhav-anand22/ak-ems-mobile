@@ -471,8 +471,11 @@ export default function ShopingList() {
 
   return (
     <>
-      <Appbar.Header>
-        <Appbar.Content title="Shopping List" />
+      <Appbar.Header style={{ backgroundColor: appTheme.colors.background }}>
+        <Appbar.Content
+          title="Shopping List"
+          titleStyle={{ fontWeight: "700" }}
+        />
       </Appbar.Header>
       <View style={{ flex: 1 }}>
         <FlashList
@@ -632,11 +635,15 @@ export default function ShopingList() {
       <FAB
         testID="shopping-list-add-fab"
         icon="plus"
+        label="List"
+        color={appTheme.colors.onPrimary}
         style={{
           position: "absolute",
           margin: 16,
           right: 0,
           bottom: 0,
+          backgroundColor: appTheme.colors.primary,
+          borderRadius: 16,
         }}
         onPress={() => actionSheetRef.current?.show()}
       />
@@ -733,6 +740,12 @@ const ShoppingCartItem = ({
     <AnimatedCard
       testID="shopping-cart-item-card"
       accessible={false}
+      mode="outlined"
+      style={{
+        borderRadius: 18,
+        borderColor: appTheme.colors.outlineVariant,
+        backgroundColor: appTheme.colors.surface,
+      }}
       layout={LinearTransition.springify()}
       onPressIn={handleCardPressIn}
       onPress={handleCardPress}
@@ -802,64 +815,111 @@ const ShoppingCartItem = ({
                 No items in this list yet.
               </Text>
             ) : (
-              <DataTable>
-                <DataTable.Header>
-                  <DataTable.Title>Product</DataTable.Title>
-                  <DataTable.Title numeric>Amount</DataTable.Title>
-                  <DataTable.Title numeric>Quantity</DataTable.Title>
-                  <DataTable.Title numeric> </DataTable.Title>
-                </DataTable.Header>
+              <View
+                style={{
+                  borderTopWidth: 1,
+                  borderTopColor: appTheme.colors.outlineVariant,
+                  paddingTop: 10,
+                  gap: 10,
+                }}
+              >
                 {item.products.map((product, index) => {
                   const isCompleted = completedItems.includes(
                     product.productName,
                   );
+                  const qtyLabel = product.quantity
+                    ? `${indianNumberFormatter.format(product.quantity)}${product.unit ? ` ${product.unit}` : ""}`
+                    : product.unit || "";
+                  const amtLabel = product.amount
+                    ? `₹${indianNumberFormatter.format(product.amount ?? 0)}`
+                    : "";
+                  const metaLabel = [qtyLabel, amtLabel]
+                    .filter(Boolean)
+                    .join(" · ");
                   return (
                     <Animated.View
                       key={`${item.id}-${index}-${product.productName}`}
                       exiting={FadeOut.duration(150)}
                       layout={LinearTransition.springify()}
                     >
-                      <DataTable.Row
+                      <Pressable
                         testID={`shopping-cart-row-${index}`}
+                        onPress={() =>
+                          toggleIsShoppingItemCompleted(product.productName)
+                        }
                         onLongPress={() => onDeleteItem(item, product, index)}
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: 10,
+                          paddingVertical: 4,
+                        }}
                       >
-                        <DataTable.Cell>
+                        <View
+                          style={{
+                            flexDirection: "row",
+                            alignItems: "center",
+                            gap: 10,
+                            flex: 1,
+                            minWidth: 0,
+                          }}
+                        >
+                          <View
+                            style={{
+                              width: 20,
+                              height: 20,
+                              borderRadius: 6,
+                              borderWidth: 2,
+                              borderColor: isCompleted
+                                ? appTheme.colors.primary
+                                : appTheme.colors.onSurfaceVariant,
+                              backgroundColor: isCompleted
+                                ? appTheme.colors.primary
+                                : "transparent",
+                              alignItems: "center",
+                              justifyContent: "center",
+                            }}
+                          >
+                            {isCompleted ? (
+                              <Icon
+                                source="check"
+                                size={13}
+                                color={appTheme.colors.onPrimary}
+                              />
+                            ) : null}
+                          </View>
                           <Text
-                            style={
-                              isCompleted
-                                ? {
-                                    textDecorationLine: "line-through",
-                                    opacity: 0.6,
-                                  }
-                                : undefined
-                            }
+                            variant="bodyMedium"
+                            style={{
+                              fontWeight: "600",
+                              flexShrink: 1,
+                              textDecorationLine: isCompleted
+                                ? "line-through"
+                                : "none",
+                              opacity: isCompleted ? 0.55 : 1,
+                            }}
                           >
                             {product.productName}
                           </Text>
-                        </DataTable.Cell>
-                        <DataTable.Cell numeric>
-                          {product.amount
-                            ? indianNumberFormatter.format(product.amount ?? 0)
-                            : "?"}
-                        </DataTable.Cell>
-                        <DataTable.Cell numeric>
-                          {product.quantity
-                            ? `${indianNumberFormatter.format(product.quantity)}${product.unit ? ` ${product.unit}` : ""}`
-                            : product.unit || "?"}
-                        </DataTable.Cell>
-                        <DataTable.Cell numeric>
-                          <Checkbox
-                            status={isCompleted ? "checked" : "unchecked"}
-                            onPress={() =>
-                              toggleIsShoppingItemCompleted(product.productName)
-                            }
-                          />
-                        </DataTable.Cell>
-                      </DataTable.Row>
+                        </View>
+                        {metaLabel ? (
+                          <Text
+                            variant="bodySmall"
+                            style={{
+                              fontWeight: "600",
+                              fontVariant: ["tabular-nums"],
+                              color: appTheme.colors.onSurfaceVariant,
+                            }}
+                          >
+                            {metaLabel}
+                          </Text>
+                        ) : null}
+                      </Pressable>
                     </Animated.View>
                   );
                 })}
-              </DataTable>
+              </View>
             )}
             <View
               style={{
