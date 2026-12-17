@@ -287,12 +287,13 @@ export default function MoneySplitScreen() {
 
   return (
     <>
-      <Appbar.Header elevated>
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }}>
         <Appbar.BackAction
           testID="split-back-btn"
+          style={{ backgroundColor: theme.colors.surfaceVariant }}
           onPress={() => router.back()}
         />
-        <Appbar.Content title="Money Split" />
+        <Appbar.Content title="Money Split" titleStyle={{ fontWeight: "700" }} />
       </Appbar.Header>
 
       <FlatList
@@ -374,7 +375,15 @@ export default function MoneySplitScreen() {
       <FAB
         testID="split-add-fab"
         icon="plus"
-        style={styles.fab}
+        label="Split"
+        color={theme.colors.onPrimary}
+        style={[
+          styles.fab,
+          {
+            backgroundColor: theme.colors.primary,
+            borderRadius: 16,
+          },
+        ]}
         onPress={openAddSplitModal}
       />
 
