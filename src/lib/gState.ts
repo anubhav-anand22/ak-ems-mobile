@@ -1,5 +1,7 @@
 import { IconSource } from "react-native-paper/lib/typescript/components/Icon";
 import { create } from "zustand";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { APP_THEMES, AppThemeKey } from "@/constants/paperTheme";
 
 export type SnackbarState = {
   visible: boolean;
@@ -75,6 +77,9 @@ export type GlobalState = {
   setQrCodeData: (data: QrCodeData | null) => void;
   downloadedUpdate: DownloadedUpdate;
   setDownloadedUpdate: (update: DownloadedUpdate) => void;
+  appThemeKey: AppThemeKey;
+  setAppThemeKey: (key: AppThemeKey) => void;
+  initAppTheme: () => Promise<void>;
 };
 
 export const useGlobalState = create<GlobalState>((set) => ({
@@ -115,4 +120,23 @@ export const useGlobalState = create<GlobalState>((set) => ({
   downloadedUpdate: null,
   setDownloadedUpdate: (update: DownloadedUpdate) =>
     set({ downloadedUpdate: update }),
+  appThemeKey: "indigo",
+  setAppThemeKey: (key: AppThemeKey) => {
+    set({ appThemeKey: key });
+    AsyncStorage.setItem("appThemeKey", key).catch(() => {});
+    const widgetIdx = APP_THEMES[key]?.widgetThemeIndex;
+    if (typeof widgetIdx === "number") {
+      AsyncStorage.setItem("widgetThemeIndex", String(widgetIdx)).catch(() => {});
+    }
+  },
+  initAppTheme: async () => {
+    try {
+      const saved = await AsyncStorage.getItem("appThemeKey");
+      if (saved && saved in APP_THEMES) {
+        set({ appThemeKey: saved as AppThemeKey });
+      }
+    } catch {
+      // ignore storage read errors
+    }
+  },
 }));
