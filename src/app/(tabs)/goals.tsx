@@ -20,6 +20,7 @@ import { FlashList } from "@shopify/flash-list";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
+  Pressable,
   RefreshControl,
   StyleSheet,
   useWindowDimensions,
@@ -288,11 +289,16 @@ export default function Goals() {
 
   return (
     <>
-      <Appbar.Header>
-        <Appbar.Content title="Goals" />
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }}>
+        <Appbar.Content title="Goals" titleStyle={{ fontWeight: "700" }} />
         <Appbar.Action
           testID="goals-reload-btn"
           icon="reload"
+          size={20}
+          style={{
+            backgroundColor: theme.colors.surfaceVariant,
+            marginRight: 10,
+          }}
           onPress={refresh}
         />
       </Appbar.Header>
@@ -356,24 +362,61 @@ export default function Goals() {
       <FlashList
         testID="goals-list"
         ListHeaderComponent={
-          <View style={{ marginBottom: 10 }}>
-            <SegmentedButtons
-              value={activeTab}
-              onValueChange={(value) => setActiveTab(value as GoalTabType)}
-              buttons={[
-                {
-                  value: "active",
-                  label: `Active (${counts.active})`,
-                  testID: "goals-tab-active",
-                },
-                {
-                  value: "achieved",
-                  label: `Achieved (${counts.achieved})`,
-                  testID: "goals-tab-achieved",
-                },
-              ]}
-              theme={{ roundness: 2 }}
-            />
+          <View style={{ marginBottom: 12 }}>
+            <View
+              style={{
+                flexDirection: "row",
+                backgroundColor: theme.colors.surfaceVariant,
+                borderRadius: 999,
+                padding: 3,
+                gap: 4,
+              }}
+            >
+              {(
+                [
+                  {
+                    value: "active",
+                    label: `Active (${counts.active})`,
+                    testID: "goals-tab-active",
+                  },
+                  {
+                    value: "achieved",
+                    label: `Achieved (${counts.achieved})`,
+                    testID: "goals-tab-achieved",
+                  },
+                ] as const
+              ).map((tab) => {
+                const isSelected = activeTab === tab.value;
+                return (
+                  <Pressable
+                    key={tab.value}
+                    testID={tab.testID}
+                    onPress={() => setActiveTab(tab.value as GoalTabType)}
+                    style={{
+                      flex: 1,
+                      paddingVertical: 8,
+                      borderRadius: 999,
+                      alignItems: "center",
+                      backgroundColor: isSelected
+                        ? theme.colors.surface
+                        : "transparent",
+                    }}
+                  >
+                    <Text
+                      variant="labelLarge"
+                      style={{
+                        fontWeight: "600",
+                        color: isSelected
+                          ? theme.colors.onSurface
+                          : theme.colors.onSurfaceVariant,
+                      }}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         }
         ListEmptyComponent={
@@ -485,7 +528,15 @@ export default function Goals() {
       <FAB
         testID="goals-add-fab"
         icon="plus"
-        style={styles.fab}
+        label="Goal"
+        color={theme.colors.onPrimary}
+        style={[
+          styles.fab,
+          {
+            backgroundColor: theme.colors.primary,
+            borderRadius: 16,
+          },
+        ]}
         onPress={openCreateModal}
       />
 
