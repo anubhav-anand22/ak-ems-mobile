@@ -37,7 +37,13 @@ export const Confirm = () => {
 
   return (
     <Portal>
-      <Dialog visible={!!confirmDataObj}>
+      <Dialog
+        visible={!!confirmDataObj}
+        style={{
+          borderRadius: 24,
+          backgroundColor: theme.colors.surface,
+        }}
+      >
         {confirmDataObj === undefined ? (
           <Dialog.Title>Confirm</Dialog.Title>
         ) : (
