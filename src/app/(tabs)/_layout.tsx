@@ -1,16 +1,18 @@
 import { NativeTabs } from "expo-router/unstable-native-tabs";
 import { useColorScheme, Text } from "react-native";
 
-import { Colors } from "@/constants/theme";
+import { getThemeColors } from "@/constants/theme";
+import { useGlobalState } from "@/lib/gState";
 
 export default function AppTabs() {
   const scheme = useColorScheme();
-  const colors = Colors[scheme === "dark" ? "dark" : "light"];
+  const appThemeKey = useGlobalState((s) => s.appThemeKey);
+  const colors = getThemeColors(appThemeKey, scheme);
 
   return (
     <NativeTabs
       backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
+      indicatorColor={colors.backgroundSelected}
       labelStyle={{ selected: { color: colors.text } }}
     >
       <NativeTabs.Trigger name="index">
