@@ -18,7 +18,9 @@ import { useDatabaseMigrations } from "@/db";
 import ReactiveKVStore from "@/lib/reactiveKV";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { paperThemeDark, paperThemeLight } from "@/constants/paperTheme";
+import { getPaperTheme } from "@/constants/paperTheme";
+import { getThemeColors } from "@/constants/theme";
+import { useGlobalState } from "@/lib/gState";
 import "react-native-reanimated";
 import "react-native-gesture-handler";
 import { useShareIntent } from "expo-share-intent";
@@ -42,11 +44,31 @@ export default function TabLayout() {
   const { success, error } = useDatabaseMigrations();
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
+  const appThemeKey = useGlobalState((s) => s.appThemeKey);
+  const initAppTheme = useGlobalState((s) => s.initAppTheme);
+
   const paperTheme = useMemo(() => {
-    return colorScheme === "dark" ? paperThemeDark : paperThemeLight;
-  }, [colorScheme]);
+    return getPaperTheme(appThemeKey, colorScheme);
+  }, [appThemeKey, colorScheme]);
+
+  const navigationTheme = useMemo(() => {
+    const base = colorScheme === "dark" ? DarkTheme : DefaultTheme;
+    const tc = getThemeColors(appThemeKey, colorScheme);
+    return {
+      ...base,
+      colors: {
+        ...base.colors,
+        primary: tc.primary,
+        background: tc.background,
+        card: tc.surface,
+        text: tc.text,
+        border: tc.border,
+      },
+    };
+  }, [appThemeKey, colorScheme]);
 
   useEffect(() => {
+    initAppTheme();
     ReactiveKVStore.reactiveKVStoreInit();
     const listeners = setupGeofenceListeners();
     return () => {
@@ -139,7 +161,7 @@ export default function TabLayout() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navigationTheme}>
       <KeyboardProvider>
         <PaperProvider theme={paperTheme}>
           {success ? (
