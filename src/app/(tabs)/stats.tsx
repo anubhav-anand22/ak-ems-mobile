@@ -13,6 +13,7 @@ import {
 import { useFocusEffect } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
+  Pressable,
   RefreshControl,
   ScrollView,
   useWindowDimensions,
@@ -133,10 +134,19 @@ export default function StatsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <Appbar.Header>
-        <Appbar.Content title="Stats" style={{ marginLeft: 8 }} />
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }}>
+        <Appbar.Content
+          title="Stats"
+          titleStyle={{ fontWeight: "700" }}
+          style={{ marginLeft: 8 }}
+        />
         <Appbar.Action
           icon="refresh"
+          size={20}
+          style={{
+            backgroundColor: theme.colors.surfaceVariant,
+            marginRight: 10,
+          }}
           disabled={isLoading}
           onPress={loadData}
           accessibilityLabel="Refresh stats"
@@ -153,7 +163,7 @@ export default function StatsScreen() {
           <RefreshControl refreshing={isLoading} onRefresh={loadData} />
         }
       >
-        {/* Time Period Filter Chips */}
+        {/* Time Period Filter Pills */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -162,17 +172,35 @@ export default function StatsScreen() {
           {STATS_TIME_PERIODS.map((period) => {
             const active = period === timePeriod;
             return (
-              <Chip
+              <Pressable
                 key={period}
                 testID={`stats-period-${period}`}
-                mode={active ? "flat" : "outlined"}
-                selected={active}
-                showSelectedOverlay
-                compact
                 onPress={() => setTimePeriod(period)}
+                style={{
+                  paddingHorizontal: 14,
+                  paddingVertical: 8,
+                  borderRadius: 999,
+                  backgroundColor: active
+                    ? theme.colors.primary
+                    : theme.colors.surface,
+                  borderWidth: 1,
+                  borderColor: active
+                    ? theme.colors.primary
+                    : theme.colors.outlineVariant,
+                }}
               >
-                {period}
-              </Chip>
+                <Text
+                  variant="labelMedium"
+                  style={{
+                    fontWeight: "600",
+                    color: active
+                      ? theme.colors.onPrimary
+                      : theme.colors.onSurfaceVariant,
+                  }}
+                >
+                  {period}
+                </Text>
+              </Pressable>
             );
           })}
         </ScrollView>
@@ -181,7 +209,7 @@ export default function StatsScreen() {
           <Surface
             elevation={0}
             style={{
-              borderRadius: 16,
+              borderRadius: 18,
               borderWidth: 1,
               borderColor: theme.colors.outlineVariant,
               backgroundColor: theme.colors.surface,
@@ -229,7 +257,7 @@ export default function StatsScreen() {
             <Surface
               elevation={0}
               style={{
-                borderRadius: 16,
+                borderRadius: 18,
                 borderWidth: 1,
                 borderColor: theme.colors.outlineVariant,
                 backgroundColor: theme.colors.surface,
@@ -346,7 +374,7 @@ export default function StatsScreen() {
               <Surface
                 elevation={0}
                 style={{
-                  borderRadius: 16,
+                  borderRadius: 18,
                   borderWidth: 1,
                   borderColor: theme.colors.outlineVariant,
                   backgroundColor: theme.colors.surface,
@@ -443,7 +471,7 @@ export default function StatsScreen() {
             <Surface
               elevation={0}
               style={{
-                borderRadius: 16,
+                borderRadius: 18,
                 borderWidth: 1,
                 borderColor: theme.colors.outlineVariant,
                 backgroundColor: theme.colors.surface,
@@ -462,16 +490,44 @@ export default function StatsScreen() {
                 <Text variant="titleSmall" style={{ fontWeight: "700" }}>
                   By Type
                 </Text>
-                <View style={{ width: 170 }}>
-                  <SegmentedButtons
-                    value={breakdownMode}
-                    onValueChange={(v) => setBreakdownMode(v as BreakdownMode)}
-                    density="small"
-                    buttons={[
-                      { value: "amount", label: "Amount" },
-                      { value: "count", label: "Count" },
-                    ]}
-                  />
+                <View
+                  style={{
+                    flexDirection: "row",
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderRadius: 999,
+                    padding: 3,
+                    gap: 2,
+                  }}
+                >
+                  {(["amount", "count"] as const).map((mode) => {
+                    const active = breakdownMode === mode;
+                    return (
+                      <Pressable
+                        key={mode}
+                        onPress={() => setBreakdownMode(mode)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 5,
+                          borderRadius: 999,
+                          backgroundColor: active
+                            ? theme.colors.surface
+                            : "transparent",
+                        }}
+                      >
+                        <Text
+                          variant="labelMedium"
+                          style={{
+                            fontWeight: "600",
+                            color: active
+                              ? theme.colors.onSurface
+                              : theme.colors.onSurfaceVariant,
+                          }}
+                        >
+                          {mode === "amount" ? "Amount" : "Count"}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -576,7 +632,7 @@ export default function StatsScreen() {
               <Surface
                 elevation={0}
                 style={{
-                  borderRadius: 16,
+                  borderRadius: 18,
                   borderWidth: 1,
                   borderColor: theme.colors.outlineVariant,
                   backgroundColor: theme.colors.surface,
@@ -664,7 +720,7 @@ export default function StatsScreen() {
             <Surface
               elevation={0}
               style={{
-                borderRadius: 16,
+                borderRadius: 18,
                 borderWidth: 1,
                 borderColor: theme.colors.outlineVariant,
                 backgroundColor: theme.colors.surface,
@@ -683,16 +739,44 @@ export default function StatsScreen() {
                 <Text variant="titleSmall" style={{ fontWeight: "700" }}>
                   Top Counterparties
                 </Text>
-                <View style={{ width: 170 }}>
-                  <SegmentedButtons
-                    value={partyMode}
-                    onValueChange={(v) => setPartyMode(v as PartyMode)}
-                    density="small"
-                    buttons={[
-                      { value: "outflow", label: "Sent" },
-                      { value: "inflow", label: "Received" },
-                    ]}
-                  />
+                <View
+                  style={{
+                    flexDirection: "row",
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderRadius: 999,
+                    padding: 3,
+                    gap: 2,
+                  }}
+                >
+                  {(["outflow", "inflow"] as const).map((mode) => {
+                    const active = partyMode === mode;
+                    return (
+                      <Pressable
+                        key={mode}
+                        onPress={() => setPartyMode(mode)}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 5,
+                          borderRadius: 999,
+                          backgroundColor: active
+                            ? theme.colors.surface
+                            : "transparent",
+                        }}
+                      >
+                        <Text
+                          variant="labelMedium"
+                          style={{
+                            fontWeight: "600",
+                            color: active
+                              ? theme.colors.onSurface
+                              : theme.colors.onSurfaceVariant,
+                          }}
+                        >
+                          {mode === "outflow" ? "Sent" : "Received"}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                 </View>
               </View>
 
@@ -770,7 +854,7 @@ export default function StatsScreen() {
               <Surface
                 elevation={0}
                 style={{
-                  borderRadius: 16,
+                  borderRadius: 18,
                   borderWidth: 1,
                   borderColor: theme.colors.outlineVariant,
                   backgroundColor: theme.colors.surface,
