@@ -11,6 +11,7 @@ export interface RawPdfTextItem {
 export interface RawPdfPage {
   pageNumber: number;
   items: RawPdfTextItem[];
+  imageDataUrl?: string;
 }
 
 export interface TableBoundingBox {
@@ -40,6 +41,7 @@ export interface ParsedPdfPage {
   tables: ParsedPdfTable[];
   textBlocks: ParsedPdfTextBlock[];
   text: string;
+  imageDataUrl?: string;
 }
 
 export interface ParsedPdfMetadata {

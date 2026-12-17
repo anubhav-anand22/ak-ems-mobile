@@ -61,3 +61,54 @@ export function extractSharedPdfPath(
 
   return null;
 }
+
+/**
+ * Redirects incoming Android VIEW / deep-link PDF URIs (including content:// or
+ * scheme-rewritten provider paths) directly to `/add-expense` so Expo Router
+ * never falls through to Unmatched Route.
+ */
+export function resolvePdfIntentRedirect(
+  rawPath: string,
+  nonce: string = String(Date.now()),
+): string {
+  const trimmed = (rawPath || "").trim();
+  if (!trimmed) return "/";
+
+  // expo-share-intent internal callback URL: let useShareIntent() in _layout.tsx handle it
+  if (trimmed.includes("dataUrl=")) {
+    return "/";
+  }
+
+  const lower = trimmed.toLowerCase();
+  const isPdfUri =
+    lower.endsWith(".pdf") ||
+    lower.includes(".pdf?") ||
+    lower.includes(".provider/") ||
+    lower.startsWith("content://");
+
+  if (!isPdfUri) {
+    return rawPath;
+  }
+
+  let pdfUri = trimmed;
+  if (pdfUri.startsWith("akemsmobile://") || pdfUri.startsWith("akemsmobile.dev://")) {
+    const withoutScheme = pdfUri.replace(/^[a-z0-9.+_-]+:\/\//i, "");
+    if (withoutScheme.startsWith("/")) {
+      pdfUri = `file://${withoutScheme}`;
+    } else {
+      pdfUri = `content://${withoutScheme}`;
+    }
+  } else if (pdfUri.startsWith("/")) {
+    const noLeadingSlash = pdfUri.slice(1);
+    if (
+      /^[a-z0-9_.]+\.provider\//i.test(noLeadingSlash) ||
+      noLeadingSlash.includes("/external_files/")
+    ) {
+      pdfUri = `content://${noLeadingSlash}`;
+    } else {
+      pdfUri = `file://${pdfUri}`;
+    }
+  }
+
+  return `/add-expense?invoicePDFPath=${encodeURIComponent(pdfUri)}&shareNonce=${encodeURIComponent(nonce)}`;
+}

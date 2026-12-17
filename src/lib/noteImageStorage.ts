@@ -136,6 +136,27 @@ export async function saveImageAsWebP(sourceUri: string): Promise<string> {
   return filename;
 }
 
+export async function saveBase64ImageAsWebP(
+  dataUrlOrBase64: string,
+): Promise<string> {
+  const base64Payload = dataUrlOrBase64.replace(
+    /^data:image\/[a-zA-Z0-9+.-]+;base64,/,
+    "",
+  );
+  const fs = getExpoFileSystem();
+  const cacheBase = fs.cacheDirectory || fs.documentDirectory || "";
+  const normalizedBase = cacheBase.endsWith("/") ? cacheBase : `${cacheBase}/`;
+  const tempUri = `${normalizedBase}pdf_page_${Date.now()}_${Math.random()
+    .toString(36)
+    .substring(2, 9)}.jpg`;
+
+  await fs.writeAsStringAsync(tempUri, base64Payload, {
+    encoding: fs.EncodingType?.Base64 || "base64",
+  });
+
+  return await saveImageAsWebP(tempUri);
+}
+
 export async function deleteNoteImage(filename: string): Promise<void> {
   if (!filename) return;
   try {

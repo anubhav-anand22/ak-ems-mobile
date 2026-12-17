@@ -4,6 +4,7 @@ import { reconstructStructure } from "../src/lib/pdfParser/reconstructStructure"
 import {
   extractSharedPdfPath,
   normalizePdfFileUri,
+  resolvePdfIntentRedirect,
 } from "../src/lib/pdfParser/shareIntentUtils";
 import { RawPdfPage, RawPdfTextItem } from "../src/lib/pdfParser/types";
 
@@ -275,5 +276,30 @@ test("PDF Share Intent Utils", async (t) => {
       normalizePdfFileUri("file:///storage/emulated/0/Download/bill.pdf"),
       "file:///storage/emulated/0/Download/bill.pdf",
     );
+  });
+
+  await t.test("redirects scheme-rewritten Zepto provider PDF and content:// PDFs to /add-expense", () => {
+    const zeptoRewritten =
+      "akemsmobile://com.zeptoconsumerapp.provider/external_files/Android/data/com.zeptoconsumerapp/files/Download/zepto_invoice_01a27cf5.pdf";
+    assert.strictEqual(
+      resolvePdfIntentRedirect(zeptoRewritten, "123"),
+      `/add-expense?invoicePDFPath=${encodeURIComponent(
+        "content://com.zeptoconsumerapp.provider/external_files/Android/data/com.zeptoconsumerapp/files/Download/zepto_invoice_01a27cf5.pdf",
+      )}&shareNonce=123`,
+    );
+
+    const directContent =
+      "content://com.android.providers.downloads.documents/document/42.pdf";
+    assert.strictEqual(
+      resolvePdfIntentRedirect(directContent, "456"),
+      `/add-expense?invoicePDFPath=${encodeURIComponent(directContent)}&shareNonce=456`,
+    );
+
+    assert.strictEqual(
+      resolvePdfIntentRedirect("akemsmobile://dataUrl=akemsmobileShareKey", "789"),
+      "/",
+    );
+
+    assert.strictEqual(resolvePdfIntentRedirect("/wallet", "999"), "/wallet");
   });
 });

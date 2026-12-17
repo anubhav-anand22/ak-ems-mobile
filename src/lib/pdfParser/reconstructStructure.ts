@@ -65,6 +65,9 @@ export function reconstructStructure(
 
     for (const rawPage of rawPages) {
       const pageResult = processPage(rawPage);
+      if (rawPage.imageDataUrl) {
+        pageResult.imageDataUrl = rawPage.imageDataUrl;
+      }
       pages.push(pageResult);
       if (pageResult.tables.length > 0) {
         allTables.push(...pageResult.tables);

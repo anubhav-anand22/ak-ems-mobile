@@ -27,6 +27,7 @@ import { log } from "@/lib/log";
 import {
   deleteNoteImage,
   getNoteImageUri,
+  saveBase64ImageAsWebP,
   saveImageAsWebP,
 } from "@/lib/noteImageStorage";
 import { indianNumberFormatter } from "@/lib/numFormator";
@@ -1183,17 +1184,24 @@ export default function AddExpense() {
     try {
       setInvoiceIsLoading(true);
       let data: PDFParsedData | null = null;
+      let pageImageUrls: string[] = [];
 
       if (invoicePDFPath) {
         setSnackbar({ message: "Scanning invoice...", type: "info" });
         const rawResult = await parsePdfFile(invoicePDFPath);
         data = parseInvoiceData(rawResult);
+        pageImageUrls = (rawResult.pages || [])
+          .map((p) => p.imageDataUrl)
+          .filter((u): u is string => Boolean(u));
       } else {
         const pickRes = await pickAndParsePdf();
         if (!pickRes.fileUri || !pickRes.invoiceData) {
           return;
         }
         data = pickRes.invoiceData;
+        pageImageUrls = (pickRes.result?.pages || [])
+          .map((p) => p.imageDataUrl)
+          .filter((u): u is string => Boolean(u));
       }
 
       if (
@@ -1229,6 +1237,21 @@ export default function AddExpense() {
         setNoteTxt((prev) =>
           prev && prev.trim() ? `${prev.trim()}\n${noteStr}` : noteStr,
         );
+      }
+
+      // 4. Save rendered PDF page images into noteImages
+      if (pageImageUrls.length > 0) {
+        const savedResults = await Promise.allSettled(
+          pageImageUrls.map((url) => saveBase64ImageAsWebP(url)),
+        );
+        const savedFilenames = savedResults
+          .filter(
+            (r): r is PromiseFulfilledResult<string> => r.status === "fulfilled",
+          )
+          .map((r) => r.value);
+        if (savedFilenames.length > 0) {
+          setNoteImages((prev) => [...prev, ...savedFilenames]);
+        }
       }
 
       setSnackbar({

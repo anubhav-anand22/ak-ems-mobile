@@ -81,9 +81,29 @@ export const PDF_WORKER_HTML = `<!DOCTYPE html>
             }
           }
 
+          var imageDataUrl;
+          try {
+            var baseViewport = page.getViewport({ scale: 1 });
+            var targetScale = Math.min(2, 1200 / Math.max(1, baseViewport.width));
+            var viewport = page.getViewport({ scale: Math.max(1, targetScale) });
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.round(viewport.width);
+            canvas.height = Math.round(viewport.height);
+            var ctx = canvas.getContext('2d');
+            if (ctx) {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+              imageDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+            }
+          } catch (renderErr) {
+            imageDataUrl = undefined;
+          }
+
           pages.push({
             pageNumber: pageNum,
-            items: items
+            items: items,
+            imageDataUrl: imageDataUrl
           });
         }
 
