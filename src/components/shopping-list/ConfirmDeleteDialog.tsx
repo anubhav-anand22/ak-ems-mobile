@@ -41,6 +41,10 @@ export function ConfirmDeleteDialog({
       <Dialog
         visible={visible}
         dismissable={!isDeleting}
+        style={{
+          borderRadius: 24,
+          backgroundColor: theme.colors.surface,
+        }}
         onDismiss={() => {
           if (!isDeleting) {
             onDismiss();
