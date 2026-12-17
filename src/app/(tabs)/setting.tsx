@@ -1,7 +1,7 @@
 import { AutoLaunchSection } from "@/components/settings/AutoLaunchSection";
 import { ExportTransactionsModal } from "@/components/ui/ExportTransactionsModal";
 import { getAllTransactions } from "@/db";
-import { widgetThemes } from "@/constants/widgetTheme";
+import { APP_THEME_LIST, APP_THEMES } from "@/constants/paperTheme";
 import checkForUpdate from "@/lib/checkForUpdate";
 import { exportData } from "@/lib/exportData";
 import { useGlobalState } from "@/lib/gState";
@@ -33,6 +33,7 @@ import {
   Button,
   Card,
   DataTable,
+  Divider,
   Icon,
   IconButton,
   Switch,
@@ -45,6 +46,8 @@ const SettingsScreen = () => {
   const appVersion = Constants.expoConfig?.version;
 
   const appTheme = useTheme();
+  const appThemeKey = useGlobalState((s) => s.appThemeKey);
+  const setAppThemeKey = useGlobalState((s) => s.setAppThemeKey);
   const router = useRouter();
 
   const dim = Dimensions.get("window");
@@ -156,8 +159,21 @@ const SettingsScreen = () => {
 
   return (
     <View style={{ flex: 1 }}>
-      <Appbar.Header>
-        <Appbar.Content title={`Settings (v${appVersion})`} />
+      <Appbar.Header style={{ backgroundColor: appTheme.colors.background }}>
+        <Appbar.Content
+          title="Settings"
+          titleStyle={{ fontWeight: "700" }}
+        />
+        <Text
+          variant="labelMedium"
+          style={{
+            color: appTheme.colors.onSurfaceVariant,
+            fontVariant: ["tabular-nums"],
+            marginRight: 16,
+          }}
+        >
+          v{appVersion}
+        </Text>
       </Appbar.Header>
       <ScrollView
         // contentContainerStyle={{ flexGrow: 1 }}
@@ -291,53 +307,71 @@ const SettingsScreen = () => {
             </Card.Actions>
           </Card>
           <AutoLaunchSection />
-          <View
+          <Card
+            mode="outlined"
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              justifyContent: "space-between",
+              borderRadius: 18,
+              borderColor: appTheme.colors.outlineVariant,
+              backgroundColor: appTheme.colors.surface,
             }}
           >
-            <Text
-              onLongPress={() => {
-                addConfirm({
-                  id: getRandomStr(),
-                  title: "Enter DEV Screen",
-                  confirmBtnType: "DANGER",
-                  onConfirm: () => {
-                    router.navigate("/dev?from=setting");
-                  },
-                });
-              }}
-            >
-              Export:
-            </Text>
-            <Button
-              testID="settings-export-btn"
-              loading={exportLoading}
-              mode="contained"
-              onPress={() => {
-                setIsExportModalVisible(true);
-              }}
-              icon={"database-export"}
-            >
-              Export
-            </Button>
-          </View>
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              justifyContent: "space-between",
-            }}
-          >
-            <Text>Import:</Text>
-            <Button
-              loading={importLoading}
-              mode="contained"
-              onPress={async () => {
+            <Card.Content style={{ gap: 14 }}>
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  justifyContent: "space-between",
+                }}
+              >
+                <Text
+                  variant="titleSmall"
+                  style={{ fontWeight: "600" }}
+                  onLongPress={() => {
+                    addConfirm({
+                      id: getRandomStr(),
+                      title: "Enter DEV Screen",
+                      confirmBtnType: "DANGER",
+                      onConfirm: () => {
+                        router.navigate("/dev?from=setting");
+                      },
+                    });
+                  }}
+                >
+                  Export Backup
+                </Text>
+                <Button
+                  testID="settings-export-btn"
+                  loading={exportLoading}
+                  mode="contained"
+                  compact
+                  style={{ borderRadius: 999 }}
+                  onPress={() => {
+                    setIsExportModalVisible(true);
+                  }}
+                  icon={"database-export"}
+                >
+                  Export
+                </Button>
+              </View>
+              <Divider />
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  justifyContent: "space-between",
+                }}
+              >
+                <Text variant="titleSmall" style={{ fontWeight: "600" }}>
+                  Import Backup
+                </Text>
+                <Button
+                  loading={importLoading}
+                  mode="contained-tonal"
+                  compact
+                  style={{ borderRadius: 999 }}
+                  onPress={async () => {
                 try {
                   setImportLoading(true);
                   const res = await importData();
@@ -377,138 +411,154 @@ const SettingsScreen = () => {
                   setImportLoading(false);
                 }
               }}
-              icon={"database-import"}
-            >
-              Import
-            </Button>
-          </View>
-          <View
+                  icon={"database-import"}
+                >
+                  Import
+                </Button>
+              </View>
+              <Divider />
+              <View
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  justifyContent: "space-between",
+                }}
+              >
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text variant="titleSmall" style={{ fontWeight: "600" }}>
+                    Delete Orphan Images
+                  </Text>
+                  <Text
+                    variant="bodySmall"
+                    style={{ color: appTheme.colors.onSurfaceVariant }}
+                  >
+                    Scan and clean up unreferenced note receipt images
+                  </Text>
+                </View>
+                <Button
+                  testID="settings-delete-orphan-images-btn"
+                  loading={isCleaningOrphanImages}
+                  mode="contained-tonal"
+                  compact
+                  style={{ borderRadius: 999 }}
+                  textColor={appTheme.colors.error}
+                  icon="image-remove"
+                  onPress={() => {
+                    addConfirm({
+                      id: getRandomStr(),
+                      title: "Delete Orphan Images",
+                      body: "Scan storage and permanently remove note images not referenced by any transaction?",
+                      confirmBtnType: "DANGER",
+                      confirmTxt: "Delete",
+                      onConfirm: async () => {
+                        try {
+                          setIsCleaningOrphanImages(true);
+                          const { deletedCount, totalScanned } =
+                            await cleanupOrphanNoteImages();
+                          if (deletedCount > 0) {
+                            setSnackbar({
+                              message: `Deleted ${deletedCount} orphan image${deletedCount === 1 ? "" : "s"} (${totalScanned} scanned).`,
+                              type: "success",
+                              action: "dismiss",
+                            });
+                          } else {
+                            setSnackbar({
+                              message: "No orphan images found.",
+                              type: "info",
+                              action: "dismiss",
+                            });
+                          }
+                        } catch (e) {
+                          log.error(e);
+                          setSnackbar({
+                            message: "Failed to delete orphan images",
+                            type: "error",
+                            action: "dismiss",
+                          });
+                        } finally {
+                          setIsCleaningOrphanImages(false);
+                        }
+                      },
+                    });
+                  }}
+                >
+                  Clean Up
+                </Button>
+              </View>
+            </Card.Content>
+          </Card>
+          <Card
+            mode="outlined"
             style={{
-              flexDirection: "row",
-              alignItems: "center",
-              gap: 10,
-              justifyContent: "space-between",
+              borderRadius: 18,
+              borderColor: appTheme.colors.outlineVariant,
+              backgroundColor: appTheme.colors.surface,
             }}
           >
-            <View style={{ flex: 1, paddingRight: 8 }}>
-              <Text variant="titleMedium">Delete Orphan Images</Text>
-              <Text variant="bodySmall" style={{ opacity: 0.7 }}>
-                Scan and clean up unreferenced note receipt images
-              </Text>
-            </View>
-            <Button
-              testID="settings-delete-orphan-images-btn"
-              loading={isCleaningOrphanImages}
-              mode="contained-tonal"
-              textColor={appTheme.colors.error}
-              icon="image-remove"
-              onPress={() => {
-                addConfirm({
-                  id: getRandomStr(),
-                  title: "Delete Orphan Images",
-                  body: "Scan storage and permanently remove note images not referenced by any transaction?",
-                  confirmBtnType: "DANGER",
-                  confirmTxt: "Delete",
-                  onConfirm: async () => {
-                    try {
-                      setIsCleaningOrphanImages(true);
-                      const { deletedCount, totalScanned } =
-                        await cleanupOrphanNoteImages();
-                      if (deletedCount > 0) {
-                        setSnackbar({
-                          message: `Deleted ${deletedCount} orphan image${deletedCount === 1 ? "" : "s"} (${totalScanned} scanned).`,
-                          type: "success",
-                          action: "dismiss",
-                        });
-                      } else {
-                        setSnackbar({
-                          message: "No orphan images found.",
-                          type: "info",
-                          action: "dismiss",
-                        });
-                      }
-                    } catch (e) {
-                      log.error(e);
-                      setSnackbar({
-                        message: "Failed to delete orphan images",
-                        type: "error",
-                        action: "dismiss",
-                      });
-                    } finally {
-                      setIsCleaningOrphanImages(false);
-                    }
-                  },
-                });
-              }}
-            >
-              Clean Up
-            </Button>
-          </View>
-          <Card>
-            <Card.Title title="Widget Theme" />
+            <Card.Title
+              title="App Theme"
+              subtitle={`Follows device Light / Dark mode · ${APP_THEMES[appThemeKey].name}`}
+            />
             <Card.Content>
               <View
                 style={{
                   flexDirection: "row",
-                  gap: 10,
+                  gap: 12,
                   flexWrap: "wrap",
-                  justifyContent: "center",
+                  justifyContent: "flex-start",
                   alignItems: "center",
                 }}
               >
-                {widgetThemes.map((theme, index) => (
-                  <Pressable
-                    key={theme.dark + theme.light}
-                    onPress={async () => {
-                      setSelectedWidgetDataIndex(index);
-                      await AsyncStorage.setItem(
-                        KVStoreKeyVals.WIDGET_THEME.key,
-
-                        index.toString(),
-                      );
-                      updateWidget(true);
-                    }}
-                  >
-                    <View
-                      style={{
-                        width: 84,
-                        height: 84,
-                        position: "relative",
-                        borderWidth: 2,
-                        borderColor:
-                          selectedWidgetDataIndex === index
-                            ? appTheme.colors.onSurface
-                            : "#0000",
-                        borderRadius: 42,
+                {APP_THEME_LIST.map((item) => {
+                  const isSelected = appThemeKey === item.key;
+                  return (
+                    <Pressable
+                      key={item.key}
+                      accessibilityLabel={`Select ${item.name} theme`}
+                      onPress={() => {
+                        setAppThemeKey(item.key);
+                        setSelectedWidgetDataIndex(item.widgetThemeIndex);
+                        updateWidget(true);
                       }}
                     >
                       <View
                         style={{
-                          backgroundColor: theme.dark,
-                          position: "absolute",
-                          top: 0,
-                          left: 0,
-                          width: 40,
-                          height: 80,
-                          borderTopLeftRadius: 40,
-                          borderBottomLeftRadius: 40,
+                          width: 48,
+                          height: 48,
+                          position: "relative",
+                          borderWidth: isSelected ? 2.5 : 1,
+                          borderColor: isSelected
+                            ? appTheme.colors.onSurface
+                            : appTheme.colors.outlineVariant,
+                          borderRadius: 24,
+                          overflow: "hidden",
                         }}
-                      />
-                      <View
-                        style={{
-                          backgroundColor: theme.light,
-                          position: "absolute",
-                          top: 0,
-                          left: 40,
-                          width: 40,
-                          height: 80,
-                          borderTopRightRadius: 40,
-                          borderBottomRightRadius: 40,
-                        }}
-                      />
-                    </View>
-                  </Pressable>
-                ))}
+                      >
+                        <View
+                          style={{
+                            backgroundColor: item.swatch[0],
+                            position: "absolute",
+                            top: 0,
+                            left: 0,
+                            width: "50%",
+                            height: "100%",
+                          }}
+                        />
+                        <View
+                          style={{
+                            backgroundColor: item.swatch[1],
+                            position: "absolute",
+                            top: 0,
+                            right: 0,
+                            width: "50%",
+                            height: "100%",
+                          }}
+                        />
+                      </View>
+                    </Pressable>
+                  );
+                })}
               </View>
             </Card.Content>
           </Card>
@@ -621,7 +671,13 @@ const SettingQuickActions = ({ dim }: { dim: ScaledSize }) => {
 
       <View style={{ flexDirection: "row", gap: 10 }}>
         <Card
-          style={{ flex: 1 }}
+          mode="outlined"
+          style={{
+            flex: 1,
+            borderRadius: 18,
+            borderColor: appTheme.colors.outlineVariant,
+            backgroundColor: appTheme.colors.surface,
+          }}
           onPress={() => {
             openURL("https://github.com/anubhav-anand22/ak-ems-mobile");
           }}
@@ -629,12 +685,20 @@ const SettingQuickActions = ({ dim }: { dim: ScaledSize }) => {
           <Card.Content
             style={{ alignItems: "center", justifyContent: "center" }}
           >
-            <IconButton size={dim.width / 11} icon={"code-tags"} />
-            <Text>Code</Text>
+            <IconButton size={dim.width / 13} icon={"code-tags"} />
+            <Text variant="labelMedium" style={{ fontWeight: "600" }}>
+              Code
+            </Text>
           </Card.Content>
         </Card>
         <Card
-          style={{ flex: 1 }}
+          mode="outlined"
+          style={{
+            flex: 1,
+            borderRadius: 18,
+            borderColor: appTheme.colors.outlineVariant,
+            backgroundColor: appTheme.colors.surface,
+          }}
           onPress={async () => {
             try {
               setIsCheckingUpdate(true);
@@ -649,14 +713,22 @@ const SettingQuickActions = ({ dim }: { dim: ScaledSize }) => {
           >
             <IconButton
               loading={isCheckingUpdate}
-              size={dim.width / 11}
+              size={dim.width / 13}
               icon={"refresh"}
             />
-            <Text>Check for Updates</Text>
+            <Text variant="labelMedium" style={{ fontWeight: "600" }}>
+              Updates
+            </Text>
           </Card.Content>
         </Card>
         <Card
-          style={{ flex: 1 }}
+          mode="outlined"
+          style={{
+            flex: 1,
+            borderRadius: 18,
+            borderColor: appTheme.colors.outlineVariant,
+            backgroundColor: appTheme.colors.surface,
+          }}
           onPress={async () => {
             try {
               setIsShareLoading(true);
@@ -683,10 +755,12 @@ const SettingQuickActions = ({ dim }: { dim: ScaledSize }) => {
           >
             <IconButton
               loading={isShareLoading}
-              size={dim.width / 11}
+              size={dim.width / 13}
               icon={"qrcode"}
             />
-            <Text>Share</Text>
+            <Text variant="labelMedium" style={{ fontWeight: "600" }}>
+              Share QR
+            </Text>
           </Card.Content>
         </Card>
       </View>
