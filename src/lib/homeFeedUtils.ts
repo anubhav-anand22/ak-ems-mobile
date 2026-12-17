@@ -1,5 +1,5 @@
 import { TransactionType, WalletType } from "@/db";
-import { getTotalAmount } from "./getTotalAmount";
+import { getTotalAmount, getTotalAmountWithExtraData } from "./getTotalAmount";
 
 export type HomeFeedRow =
   | {
@@ -21,6 +21,9 @@ export interface HomeFeedSummary {
   inflowTotal: number;
   outflowTotal: number;
   pendingCreditTotal: number;
+  pendingCreditLendTotal: number;
+  pendingCreditBorrowTotal: number;
+  pendingCreditInterestTotal: number;
 }
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
@@ -129,9 +132,13 @@ export function computeHomeFeedSummary(
   let inflowTotal = 0;
   let outflowTotal = 0;
   let pendingCreditTotal = 0;
+  let pendingCreditLendTotal = 0;
+  let pendingCreditBorrowTotal = 0;
+  let pendingCreditInterestTotal = 0;
 
   for (const tx of transactions) {
-    const total = getTotalAmount(tx);
+    const { totalAmount: total, interestAmount } =
+      getTotalAmountWithExtraData(tx);
     const inflowPrincipal = isInflowSubType(tx.subExpenseType);
     if (inflowPrincipal) {
       inflowTotal += total;
@@ -151,6 +158,14 @@ export function computeHomeFeedSummary(
       }
       const remaining = Math.max(0, total - paid);
       pendingCreditTotal += remaining;
+      if (remaining > 0 && interestAmount > 0) {
+        pendingCreditInterestTotal += interestAmount;
+      }
+      if (tx.subExpenseType === "Lend") {
+        pendingCreditLendTotal += remaining;
+      } else if (tx.subExpenseType === "Borrow") {
+        pendingCreditBorrowTotal += remaining;
+      }
     }
   }
 
@@ -160,5 +175,9 @@ export function computeHomeFeedSummary(
     inflowTotal: Math.round(inflowTotal * 100) / 100,
     outflowTotal: Math.round(outflowTotal * 100) / 100,
     pendingCreditTotal: Math.round(pendingCreditTotal * 100) / 100,
+    pendingCreditLendTotal: Math.round(pendingCreditLendTotal * 100) / 100,
+    pendingCreditBorrowTotal: Math.round(pendingCreditBorrowTotal * 100) / 100,
+    pendingCreditInterestTotal:
+      Math.round(pendingCreditInterestTotal * 100) / 100,
   };
 }
