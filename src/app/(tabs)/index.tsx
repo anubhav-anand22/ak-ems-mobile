@@ -729,24 +729,45 @@ export default function HomeScreen() {
             </>
           ) : (
             <>
-              <Appbar.Content title="Home" style={{ marginLeft: 16 }} />
+              <Appbar.Content
+                title="Home"
+                titleStyle={{ fontWeight: "700" }}
+                style={{ marginLeft: 12 }}
+              />
               <HeaderUserButton
                 onPress={() => setUserExplorer({ step: "recent-users" })}
               />
               <Appbar.Action
                 testID="home-search-btn"
                 icon="magnify"
+                size={20}
+                style={{
+                  backgroundColor: theme.colors.surfaceVariant,
+                  marginHorizontal: 3,
+                }}
                 onPress={() => setIsSearchInpShow(true)}
               />
               <Appbar.Action
                 testID="home-split-btn"
                 icon="call-split"
+                size={20}
+                style={{
+                  backgroundColor: theme.colors.surfaceVariant,
+                  marginHorizontal: 3,
+                }}
                 accessibilityLabel="Money Split"
                 onPress={() => router.push("/split" as any)}
               />
               <Appbar.Action
                 testID="home-wallet-btn"
                 icon="wallet-outline"
+                size={20}
+                iconColor={theme.colors.onPrimaryContainer}
+                style={{
+                  backgroundColor: theme.colors.primaryContainer,
+                  marginLeft: 3,
+                  marginRight: 8,
+                }}
                 accessibilityLabel="Wallets"
                 onPress={() => router.push("/wallet" as any)}
               />
@@ -1000,44 +1021,58 @@ export default function HomeScreen() {
 
       <FlashList
         ListHeaderComponent={
-          <View style={{ gap: 10, marginBottom: 6 }}>
+          <View style={{ gap: 12, marginBottom: 8 }}>
             {wallets.length > 0 || transactions.length > 0 ? (
-              <Surface
-                elevation={0}
-                style={{
-                  borderRadius: 14,
-                  borderWidth: 1,
-                  borderColor: theme.colors.outlineVariant,
-                  backgroundColor: theme.colors.surface,
-                  paddingHorizontal: 14,
-                  paddingVertical: 12,
-                  flexDirection: "row",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 12,
-                }}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                snapToInterval={Math.max(280, dimention.width - 56)}
+                decelerationRate="fast"
+                contentContainerStyle={{ gap: 10, paddingRight: 16 }}
               >
                 <Pressable
                   onPress={() => router.push("/wallet" as any)}
-                  style={{ flex: 1, minWidth: 0 }}
+                  style={{
+                    width: Math.min(360, Math.max(270, dimention.width - 66)),
+                    borderRadius: 20,
+                    backgroundColor: theme.colors.primaryContainer,
+                    paddingHorizontal: 16,
+                    paddingVertical: 15,
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}
                 >
-                  <Text
-                    variant="labelSmall"
+                  <View
                     style={{
-                      color: theme.colors.onSurfaceVariant,
-                      letterSpacing: 0.3,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
                     }}
                   >
-                    {feedSummary.walletCount > 0
-                      ? `Wallets (${feedSummary.walletCount})`
-                      : "Pending Credit"}
-                  </Text>
+                    <Text
+                      variant="labelSmall"
+                      style={{
+                        color: theme.colors.onPrimaryContainer,
+                        fontWeight: "600",
+                        opacity: 0.85,
+                      }}
+                    >
+                      {feedSummary.walletCount > 0
+                        ? `Total Wallets (${feedSummary.walletCount} visible)`
+                        : "Pending Credit"}
+                    </Text>
+                    <Icon
+                      source="chevron-right"
+                      size={16}
+                      color={theme.colors.onPrimaryContainer}
+                    />
+                  </View>
                   <Text
-                    variant="titleLarge"
+                    variant="headlineSmall"
                     style={{
                       fontWeight: "700",
+                      color: theme.colors.onPrimaryContainer,
                       fontVariant: ["tabular-nums"],
-                      marginTop: 2,
                     }}
                     numberOfLines={1}
                   >
@@ -1048,72 +1083,181 @@ export default function HomeScreen() {
                         : feedSummary.pendingCreditTotal,
                     )}
                   </Text>
-                </Pressable>
-
-                <View
-                  style={{
-                    width: 1,
-                    height: 30,
-                    backgroundColor: theme.colors.outlineVariant,
-                  }}
-                />
-
-                <View
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 14,
-                  }}
-                >
-                  <View style={{ alignItems: "flex-end" }}>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                    }}
+                  >
                     <Text
-                      variant="labelSmall"
-                      style={{ color: theme.colors.onSurfaceVariant }}
-                    >
-                      In
-                    </Text>
-                    <Text
-                      variant="titleSmall"
+                      variant="labelMedium"
                       style={{
-                        fontWeight: "600",
+                        fontWeight: "700",
                         color: theme.colors.customSuccess,
                         fontVariant: ["tabular-nums"],
                       }}
                     >
-                      +₹{indianNumberFormatter.format(feedSummary.inflowTotal)}
-                    </Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text
-                      variant="labelSmall"
-                      style={{ color: theme.colors.onSurfaceVariant }}
-                    >
-                      Out
+                      In +₹{indianNumberFormatter.format(feedSummary.inflowTotal)}
                     </Text>
                     <Text
-                      variant="titleSmall"
+                      variant="labelMedium"
                       style={{
-                        fontWeight: "600",
-                        color: theme.colors.onSurface,
+                        fontWeight: "700",
+                        color: theme.colors.customError,
                         fontVariant: ["tabular-nums"],
                       }}
                     >
-                      ₹{indianNumberFormatter.format(feedSummary.outflowTotal)}
+                      Out −₹{indianNumberFormatter.format(feedSummary.outflowTotal)}
                     </Text>
                   </View>
-                </View>
-              </Surface>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => setTxType("Credit")}
+                  style={{
+                    width: Math.min(340, Math.max(250, dimention.width - 80)),
+                    borderRadius: 20,
+                    backgroundColor: theme.colors.surface,
+                    borderWidth: 1,
+                    borderColor: theme.colors.outlineVariant,
+                    paddingHorizontal: 16,
+                    paddingVertical: 15,
+                    justifyContent: "space-between",
+                    gap: 10,
+                  }}
+                >
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                    }}
+                  >
+                    <Text
+                      variant="labelSmall"
+                      style={{
+                        color: theme.colors.onSurfaceVariant,
+                        fontWeight: "600",
+                      }}
+                    >
+                      Credit Overview
+                    </Text>
+                    <Icon
+                      source="chevron-right"
+                      size={16}
+                      color={theme.colors.onSurfaceVariant}
+                    />
+                  </View>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                    }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text
+                        variant="labelSmall"
+                        style={{ color: theme.colors.onSurfaceVariant }}
+                      >
+                        Lended (To Receive)
+                      </Text>
+                      <Text
+                        variant="titleMedium"
+                        style={{
+                          fontWeight: "700",
+                          color: theme.colors.customSuccess,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                        numberOfLines={1}
+                      >
+                        +₹
+                        {indianNumberFormatter.format(
+                          feedSummary.pendingCreditLendTotal,
+                        )}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1, alignItems: "flex-end" }}>
+                      <Text
+                        variant="labelSmall"
+                        style={{ color: theme.colors.onSurfaceVariant }}
+                      >
+                        Borrowed (To Pay)
+                      </Text>
+                      <Text
+                        variant="titleMedium"
+                        style={{
+                          fontWeight: "700",
+                          color: theme.colors.customError,
+                          fontVariant: ["tabular-nums"],
+                        }}
+                        numberOfLines={1}
+                      >
+                        −₹
+                        {indianNumberFormatter.format(
+                          feedSummary.pendingCreditBorrowTotal,
+                        )}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text
+                    variant="bodySmall"
+                    style={{
+                      color: theme.colors.onSurfaceVariant,
+                      fontVariant: ["tabular-nums"],
+                    }}
+                    numberOfLines={1}
+                  >
+                    {feedSummary.pendingCreditInterestTotal > 0
+                      ? `Includes ₹${indianNumberFormatter.format(feedSummary.pendingCreditInterestTotal)} interest · Tap to filter`
+                      : "Tap to filter Credit entries"}
+                  </Text>
+                </Pressable>
+              </ScrollView>
             ) : null}
 
-            <SegmentedButtons<ExpenseTypeA>
-              value={txType}
-              onValueChange={setTxType}
-              buttons={(["All", ...Expense.ExpenseArr] as const).map((e) => ({
-                value: e,
-                label: e,
-              }))}
-              theme={{ roundness: 3 }}
-            />
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={{ gap: 8, paddingVertical: 2 }}
+            >
+              {(["All", ...Expense.ExpenseArr] as const).map((e) => {
+                const active = txType === e;
+                return (
+                  <Pressable
+                    key={e}
+                    onPress={() => setTxType(e)}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 999,
+                      backgroundColor: active
+                        ? theme.colors.primary
+                        : theme.colors.surface,
+                      borderWidth: 1,
+                      borderColor: active
+                        ? theme.colors.primary
+                        : theme.colors.outlineVariant,
+                    }}
+                  >
+                    <Text
+                      variant="labelMedium"
+                      style={{
+                        fontWeight: "600",
+                        color: active
+                          ? theme.colors.onPrimary
+                          : theme.colors.onSurfaceVariant,
+                      }}
+                    >
+                      {e}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
           </View>
         }
         ref={flashlistRef}
@@ -1284,7 +1428,15 @@ export default function HomeScreen() {
         <FAB
           testID="index-screen-add-expense-fab-btn"
           icon="plus"
-          style={styles.fab}
+          label="Add"
+          color={theme.colors.onPrimary}
+          style={[
+            styles.fab,
+            {
+              backgroundColor: theme.colors.primary,
+              borderRadius: 16,
+            },
+          ]}
           onPress={() => router.push("/add-expense")}
         />
       ) : null}
@@ -1579,7 +1731,7 @@ const ExpenseItem = ({
         mode="outlined"
         style={{
           overflow: "hidden",
-          borderRadius: 14,
+          borderRadius: 18,
           borderWidth: isSelected ? 1.5 : 1,
           borderColor: isSelected
             ? theme.colors.primary
@@ -1612,31 +1764,41 @@ const ExpenseItem = ({
           >
             <View
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
+                width: 40,
+                height: 40,
+                borderRadius: 14,
                 alignItems: "center",
                 justifyContent: "center",
                 backgroundColor: isSelected
                   ? theme.colors.primary
                   : isInflow
                     ? theme.colors.customSuccessContainer
-                    : theme.colors.surfaceVariant,
+                    : data.subExpenseType === "Send"
+                      ? theme.colors.customErrorContainer
+                      : theme.colors.primaryContainer,
               }}
             >
-              <Icon
-                size={iconData[data.subExpenseType][1]}
-                source={
-                  isSelected ? "check" : iconData[data.subExpenseType][0]
-                }
-                color={
-                  isSelected
-                    ? theme.colors.onPrimary
-                    : isInflow
+              {isSelected ? (
+                <Icon
+                  size={18}
+                  source="check"
+                  color={theme.colors.onPrimary}
+                />
+              ) : (
+                <Text
+                  style={{
+                    fontSize: 16,
+                    fontWeight: "700",
+                    color: isInflow
                       ? theme.colors.customOnSuccessContainer
-                      : theme.colors.onSurfaceVariant
-                }
-              />
+                      : data.subExpenseType === "Send"
+                        ? theme.colors.customOnErrorContainer
+                        : theme.colors.onPrimaryContainer,
+                  }}
+                >
+                  {(data.toFrom?.trim()?.[0] || "?").toUpperCase()}
+                </Text>
+              )}
             </View>
 
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -1700,15 +1862,17 @@ const ExpenseItem = ({
               >
                 <Text
                   style={{
-                    fontSize: dimention.fontScale * 17,
+                    fontSize: 16,
                     fontWeight: "700",
                     fontVariant: ["tabular-nums"],
                     color: isInflow
                       ? theme.colors.customSuccess
-                      : theme.colors.onSurface,
+                      : data.subExpenseType === "Send"
+                        ? theme.colors.customError
+                        : theme.colors.onSurface,
                   }}
                 >
-                  {isInflow ? "+" : ""}₹
+                  {isInflow ? "+" : data.subExpenseType === "Send" ? "−" : ""}₹
                   {indianNumberFormatter.format(displayAmount)}
                 </Text>
                 <IconButton
