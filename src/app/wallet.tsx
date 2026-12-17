@@ -34,6 +34,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import {
   FlatList,
+  Pressable,
   RefreshControl,
   StyleSheet,
   useWindowDimensions,
@@ -394,12 +395,25 @@ export default function WalletScreen() {
 
   return (
     <>
-      <Appbar.Header elevated>
+      <Appbar.Header style={{ backgroundColor: theme.colors.background }}>
         <Appbar.BackAction
           testID="wallet-back-btn"
+          style={{ backgroundColor: theme.colors.surfaceVariant }}
           onPress={() => router.back()}
         />
-        <Appbar.Content title="Wallets" />
+        <Appbar.Content title="Wallets" titleStyle={{ fontWeight: "700" }} />
+        {wallets.length > 1 ? (
+          <Button
+            testID="wallet-self-transfer-btn"
+            mode="contained"
+            icon="swap-horizontal"
+            compact
+            style={{ borderRadius: 999, marginRight: 10 }}
+            onPress={openTransferModal}
+          >
+            Self Transfer
+          </Button>
+        ) : null}
       </Appbar.Header>
 
       <FlatList
@@ -413,12 +427,12 @@ export default function WalletScreen() {
         ListHeaderComponent={
           wallets.length > 0 ? (
             <Surface
-              elevation={1}
+              elevation={0}
               style={{
-                padding: 14,
-                borderRadius: 14,
-                marginBottom: 10,
-                backgroundColor: theme.colors.elevation.level1,
+                padding: 16,
+                borderRadius: 20,
+                marginBottom: 12,
+                backgroundColor: theme.colors.primaryContainer,
                 gap: 12,
               }}
             >
@@ -434,85 +448,109 @@ export default function WalletScreen() {
                 <View>
                   <Text
                     variant="labelMedium"
-                    style={{ color: theme.colors.onSurfaceVariant }}
+                    style={{
+                      color: theme.colors.onPrimaryContainer,
+                      opacity: 0.85,
+                    }}
                   >
-                    Total Balance ({wallets.length}{" "}
-                    {wallets.length === 1 ? "wallet" : "wallets"})
+                    Total Across {wallets.length}{" "}
+                    {wallets.length === 1 ? "Wallet" : "Wallets"}
                   </Text>
                   <Text
                     testID="wallet-total-balance"
-                    variant="headlineSmall"
-                    style={{ fontWeight: "700", color: theme.colors.primary }}
+                    variant="headlineMedium"
+                    style={{
+                      fontWeight: "700",
+                      color: theme.colors.onPrimaryContainer,
+                      fontVariant: ["tabular-nums"],
+                    }}
                   >
                     ₹{indianNumberFormatter.format(totalBalance)}
                   </Text>
                 </View>
-                {wallets.length > 1 ? (
-                  <Button
-                    testID="wallet-self-transfer-btn"
-                    mode="contained-tonal"
-                    icon="swap-horizontal"
-                    compact
-                    onPress={openTransferModal}
-                  >
-                    Self Transfer
-                  </Button>
-                ) : (
-                  <Icon
-                    source="wallet"
-                    size={28}
-                    color={theme.colors.primary}
-                  />
-                )}
+                <Icon
+                  source="wallet-outline"
+                  size={28}
+                  color={theme.colors.onPrimaryContainer}
+                />
               </View>
 
               {wallets.length > 1 ? (
-                <>
-                  <Divider />
-                  <View style={{ gap: 6 }}>
-                    <Text
-                      variant="labelMedium"
-                      style={{ color: theme.colors.onSurfaceVariant }}
-                    >
-                      Default Wallet (auto-selected in Add Expense)
-                    </Text>
-                    <View
+                <View style={{ gap: 8 }}>
+                  <Text
+                    variant="labelSmall"
+                    style={{
+                      color: theme.colors.onPrimaryContainer,
+                      opacity: 0.85,
+                    }}
+                  >
+                    Default Wallet (auto-selected in Add Expense)
+                  </Text>
+                  <View
+                    style={{
+                      flexDirection: "row",
+                      flexWrap: "wrap",
+                      gap: 6,
+                    }}
+                  >
+                    <Pressable
+                      testID="wallet-default-chip-none"
+                      onPress={() => handleSelectDefaultWallet(null)}
                       style={{
-                        flexDirection: "row",
-                        flexWrap: "wrap",
-                        gap: 6,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6,
+                        borderRadius: 999,
+                        backgroundColor:
+                          defaultWalletId === null
+                            ? theme.colors.primary
+                            : theme.colors.surface,
                       }}
                     >
-                      <Chip
-                        testID="wallet-default-chip-none"
-                        mode={defaultWalletId === null ? "flat" : "outlined"}
-                        selected={defaultWalletId === null}
-                        showSelectedOverlay
-                        compact
-                        onPress={() => handleSelectDefaultWallet(null)}
+                      <Text
+                        variant="labelSmall"
+                        style={{
+                          fontWeight: "600",
+                          color:
+                            defaultWalletId === null
+                              ? theme.colors.onPrimary
+                              : theme.colors.onSurface,
+                        }}
                       >
                         None
-                      </Chip>
-                      {wallets.map((w) => {
-                        const isSelected = defaultWalletId === w.id;
-                        return (
-                          <Chip
-                            key={w.id}
-                            testID={`wallet-default-chip-${w.id}`}
-                            mode={isSelected ? "flat" : "outlined"}
-                            selected={isSelected}
-                            showSelectedOverlay
-                            compact
-                            icon={isSelected ? "star" : "star-outline"}
-                            onPress={() => handleSelectDefaultWallet(w.id)}
+                      </Text>
+                    </Pressable>
+                    {wallets.map((w) => {
+                      const isSelected = defaultWalletId === w.id;
+                      return (
+                        <Pressable
+                          key={w.id}
+                          testID={`wallet-default-chip-${w.id}`}
+                          onPress={() => handleSelectDefaultWallet(w.id)}
+                          style={{
+                            paddingHorizontal: 12,
+                            paddingVertical: 6,
+                            borderRadius: 999,
+                            backgroundColor: isSelected
+                              ? theme.colors.primary
+                              : theme.colors.surface,
+                          }}
+                        >
+                          <Text
+                            variant="labelSmall"
+                            style={{
+                              fontWeight: "600",
+                              color: isSelected
+                                ? theme.colors.onPrimary
+                                : theme.colors.onSurface,
+                            }}
                           >
                             {w.name}
-                          </Chip>
-                        );
-                      })}
-                    </View>
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
                   </View>
-                </>
+                </View>
               ) : null}
             </Surface>
           ) : null
@@ -585,7 +623,15 @@ export default function WalletScreen() {
       <FAB
         testID="wallet-add-fab"
         icon="plus"
-        style={styles.fab}
+        label="Wallet"
+        color={theme.colors.onPrimary}
+        style={[
+          styles.fab,
+          {
+            backgroundColor: theme.colors.primary,
+            borderRadius: 16,
+          },
+        ]}
         onPress={openCreateModal}
       />
 
